@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+{% block title %}Report · Materials Triage{% endblock %}
+{% block thread %}
+{% include "_request.html" %}
+<div class="msg agent"><div class="avatar">M</div><div class="body">
+  <div class="who">Materials Triage</div>
+  {% if status.state == "declined" %}
+  <div class="card prose">{{ report|safe }}</div>
+  {% elif status.state == "stopped" %}
+  <div class="note"><strong>Stopped.</strong> {{ status.message|capitalize }}. Below is what had been gathered; start a new request to run it again.</div>
+  <div class="card prose">{{ report|safe }}</div>
+  {% else %}
+  <nav class="tabs">
+    <a href="?tab=pi" class="{{ 'on' if tab == 'pi' }}">Summary</a>
+    <a href="?tab=audit" class="{{ 'on' if tab == 'audit' }}">Audit view</a>
+    {% if ranking %}<a href="?tab=matrix" class="{{ 'on' if tab == 'matrix' }}">Evidence matrix</a>{% endif %}
+    {% if has_graph %}<a href="?tab=graph" class="{{ 'on' if tab == 'graph' }}">Evidence graph</a>{% endif %}
+  </nav>
+  {% if tab == "graph" and has_graph %}
+  {% include "_graph.html" %}
+  {% else %}
+  <div class="card">
+  {% if tab == "matrix" and ranking %}
+    <h2>Evidence matrix</h2>
+    <div class="tbl"><table><tr><th>Material</th>{% for p in matrix[ranking[0].id] %}<th>{{ p.replace("_", " ") }}</th>{% endfor %}</tr>
+    {% for s in ranking %}<tr><th>{{ s.id }}<br><span class="small muted">{{ "rank " ~ s.rank if s.rank else "unranked" }}</span></th>{% for p, c in matrix[s.id].items() %}
+    <td>{% if c.status != "ok" %}<span class="muted">{{ "missing" if c.status == "missing" else "not combined" }}</span>{% else %}{{ c.value|num }}{% if c.claim_ids %}<sup class="cites">{% for i in c.claim_ids %}<a class="cite" href="#c{{ i }}" data-c="{{ i }}">{{ i }}</a>{% endfor %}</sup>{% endif %}<br><span class="small muted">{{ c.tier }} {{ c.method }}{% if c.unstated %}<br>{{ c.unstated|join(", ")|replace("_", " ") }} not stated{% endif %}</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    </table></div>
+  {% else %}
+    <div class="prose">{{ report|safe }}</div>
+  {% endif %}
+  </div>
+  {% endif %}
+  {% if rescores %}
+  <p class="small muted">Rescores of this run:
+    {% for r in rescores %}<a href="/runs/{{ run_id }}/rescores/{{ r }}">rescore {{ r }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% endif %}
+</div></div>
+{% if status.state == "done" %}<div id="chat-log" aria-live="polite"></div>{% endif %}
+{% if claims_json %}<script type="application/json" id="claims-data">{{ claims_json|safe }}</script>{% endif %}
+<div id="cite-pop" class="cite-pop" role="tooltip" hidden></div>
+{% endblock %}
+{% block composer %}{% if status.state == "done" and tab != "graph" %}{% include "_chat_composer.html" %}{% endif %}{% endblock %}
+{% block script %}
+// Citation popovers: hover or focus a superscript to see the claim and its source; click pins it.
+(() => {
+  const data = document.getElementById("claims-data");
+  const pop = document.getElementById("cite-pop");
+  if (!pop) return;
+  // Shared with the chat below, which adds the claims its answers cite.
+  const claims = window.__claims = data ? JSON.parse(data.textContent) : {};
+  const graphLink = {{ "true" if has_graph else "false" }};
+  let hideTimer = null, pinned = null;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
+    if (text != null) e.textContent = text; return e; };
+  const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+  const fmt = v => typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+  function fill(c) {
+    pop.replaceChildren();
+    const head = el("div", "cp-head");
+    head.append(el("b", null, "#" + c.id + " "), document.createTextNode(c.subject));
+    pop.append(head);
+    const what = c.property.startsWith("relation:")
+      ? `${c.conditions.subject_as_written || c.subject} ${c.property.slice(9).replace(/_/g, " ")} ${c.conditions.to || ""}`
+      : `${c.property.replace(/_/g, " ")} = ${fmt(c.value)} ${c.unit || ""}`;
+    pop.append(el("div", "cp-what", what));
+    pop.append(el("div", "cp-meta", [c.tier, c.method, c.agent === "code" ? "recorded by code" : (c.agent ? "read by " + c.agent.replace(/_/g, " ") : "")].filter(Boolean).join(" · ")));
+    const conds = Object.entries(c.conditions || {}).filter(([k]) => !["to", "subject_as_written", "object_as_written", "path", "bindings"].includes(k));
+    if (conds.length) {
+      const ul = el("ul", "cp-conds");
+      conds.slice(0, 8).forEach(([k, v]) => ul.append(el("li", null, `${k.replace(/_/g, " ")}: ${v}`)));
+      if (conds.length > 8) ul.append(el("li", "muted", `and ${conds.length - 8} more`));
+      pop.append(ul);
+    }
+    if (c.conditions && c.conditions.path) pop.append(el("div", "cp-meta", "chain: " + c.conditions.path));
+    if (c.snippet) pop.append(el("blockquote", "cp-quote", "“" + c.snippet + "”"));
+    const s = c.source || {};
+    const src = el("div", "cp-src");
+    const url = safeUrl(s.url);
+    const name = s.title || s.doi || s.id || "";
+    if (url) { const a = el("a", null, name); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; src.append(a); }
+    else src.append(document.createTextNode(name));
+    const bits = [s.doi && s.title ? "doi " + s.doi : "", s.kind === "database" ? "database entry" : "",
+                  s.coverage === "abstract_only" ? "read from the abstract only" : (s.coverage ? s.coverage.replace(/_/g, " ") : "")].filter(Boolean);
+    if (bits.length) src.append(el("div", "cp-meta", bits.join(" · ")));
+    pop.append(src);
+    if (graphLink) {
+      const a = el("a", "cp-graph", "Show in the evidence graph →");
+      a.href = "?tab=graph&focus=claim:" + c.id; pop.append(a);
+    }
+  }
+  function place(anchor) {
+    const r = anchor.getBoundingClientRect();
+    pop.hidden = false;
+    const w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    let top = r.bottom + 6;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+  }
+  function show(a) {
+    const c = claims[a.dataset.c];
+    if (!c) return;
+    clearTimeout(hideTimer); fill(c); place(a);
+  }
+  function hideSoon() { if (pinned) return; clearTimeout(hideTimer); hideTimer = setTimeout(() => { pop.hidden = true; }, 220); }
+  document.addEventListener("mouseover", e => { const a = e.target.closest("a.cite"); if (a && !pinned) show(a); });
+  document.addEventListener("mouseout", e => { if (e.target.closest("a.cite")) hideSoon(); });
+  document.addEventListener("focusin", e => { const a = e.target.closest("a.cite"); if (a) show(a); });
+  document.addEventListener("focusout", e => { if (e.target.closest("a.cite")) hideSoon(); });
+  pop.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+  pop.addEventListener("mouseleave", hideSoon);
+  document.addEventListener("click", e => {
+    const a = e.target.closest("a.cite");
+    if (a) { e.preventDefault(); pinned = pinned === a ? null : a; if (pinned) show(a); else pop.hidden = true; return; }
+    if (!e.target.closest("#cite-pop")) { pinned = null; pop.hidden = true; }
+  });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { pinned = null; pop.hidden = true; } });
+  document.getElementById("thread")?.addEventListener("scroll", () => { if (!pinned) pop.hidden = true; else place(pinned); });
+  // A link ending in #c12 opens with that citation's popover pinned.
+  const m = location.hash.match(/^#c(\d+)$/);
+  const first = m && document.querySelector(`a.cite[data-c="${m[1]}"]`);
+  if (first) { first.scrollIntoView({block: "center"}); pinned = first; show(first); }
+})();
+
+// The chat assistant: send a message, then follow chat.json until the answer is in.
+(() => {
+  const log = document.getElementById("chat-log"), form = document.getElementById("chat-form");
+  if (!log || !form) return;
+  const url = "/runs/{{ run_id }}/chat.json";
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
+    if (text != null) e.textContent = text; return e; };
+  let shown = 0;
+  function render(data) {
+    Object.assign(window.__claims || (window.__claims = {}), data.claims || {});
+    for (const e of data.entries.slice(shown)) {
+      if (e.role === "user") {
+        const m = el("div", "msg user"); m.append(el("div", "bubble", e.text)); log.append(m);
+        continue;
+      }
+      const m = el("div", "msg agent"), body = el("div", "body");
+      m.append(el("div", "avatar", "M"), body);
+      body.append(el("div", "who", "Materials Triage"));
+      const card = el("div", "card prose");
+      card.innerHTML = e.html;               // rendered server-side with raw HTML disabled
+      body.append(card);
+      for (const w of e.warnings || []) body.append(el("div", "note", w));
+      if (e.tools && e.tools.length)
+        body.append(el("div", "small muted", "Looked up: " + [...new Set(e.tools)].join(", ").replace(/_/g, " ")));
+      if (e.rescore) {
+        const a = el("a", "small", "Open the updated shortlist (rescore " + e.rescore + ") →");
+        a.href = "/runs/{{ run_id }}/rescores/" + e.rescore; body.append(a);
+      }
+      log.append(m);
+    }
+    shown = data.entries.length;
+    log.querySelector(".typing-msg")?.remove();
+    if (data.busy) {
+      const m = el("div", "msg agent typing-msg"), body = el("div", "body");
+      m.append(el("div", "avatar", "M"), body);
+      body.append(el("div", "who", "Materials Triage"), el("div", "muted small", "Looking through the evidence…"));
+      const t = el("div", "typing"); t.append(el("i"), el("i"), el("i")); body.append(t);
+      log.append(m);
+    }
+  }
+  async function poll(waitFor) {
+    const r = await fetch(url); const data = await r.json();
+    render(data);
+    if (data.busy || data.entries.length < waitFor) setTimeout(() => poll(waitFor), 1200);
+    else { form.dataset.sent = ""; form.querySelector(".send").disabled = false; }
+    return data;
+  }
+  poll(0).then(() => { if (shown) document.getElementById("thread").scrollTop = 1e9; });
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const ta = form.querySelector("textarea"), text = ta.value.trim();
+    if (!text) return;
+    const before = shown;
+    const r = await fetch(form.action, {method: "POST", body: new FormData(form)});
+    if (!r.ok) { log.append(el("div", "note", (await r.json()).detail || "Could not send.")); 
+                 form.dataset.sent = ""; form.querySelector(".send").disabled = false; return; }
+    ta.value = ""; ta.style.height = "auto";
+    const m = el("div", "msg user"); m.append(el("div", "bubble", text)); log.append(m);
+    shown = before + 1;
+    document.getElementById("thread").scrollTop = 1e9;
+    poll(before + 2);
+  });
+})();
+{% endblock %}

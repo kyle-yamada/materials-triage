@@ -1,0 +1,246 @@
+# Property catalog: where each property can come from. Adding a database field is a data change.
+#   db: sources in order of preference. source: mp_summary | mp_electrodes | jarvis
+#     jarvis fields use the OPTIMADE names (_jarvis_<name>); the local snapshot (config/databases.yaml)
+#     has the same fields without the prefix. A jarvis field is screened when the snapshot is installed.
+#   field: database field ("a.b" reads a nested value). query_min/query_max: server-side filter.
+#   coverage: near_universal (safe to filter on) | sparse | literature_only
+#   kind: computed | formula_calculable | measured_intrinsic | engineering_grade | condition_dependent
+#     (see src/triage/registry). Assigned without expert review.
+#   compare_on: condition_dependent only; conditions two papers must both state, and match, to be ranked
+#     against each other. Empty: only values from one source are ranked against each other.
+#   check_when: stated conditions under which a paper value is shown but not scored (needs a person),
+#     because they distort the property; not applied when the request itself asks for that condition.
+#     unstated_above: a value above this whose source states no such condition is held too.
+#   split_by_form: measured_intrinsic only; values from films and from bulk samples (database values
+#     are bulk) are ranked apart. The form is read from sample_form, deposition_method, substrate,
+#     thickness or the name as written (config/registry/condition_values.yaml).
+properties:
+  # ---------------------------------------------------------------- stability and electronic
+  - name: energy_above_hull
+    kind: computed
+    synonyms: [E_hull, thermodynamic stability, hull distance]
+    unit: eV/atom
+    coverage: near_universal
+    db:
+      - {source: mp_summary, field: energy_above_hull, method: PBE, query_min: energy_above_hull_min, query_max: energy_above_hull_max}
+      - {source: mp_electrodes, field: stability_discharge, method: PBE+U discharged, query_max: stability_discharge_max}
+      - {source: jarvis, field: _jarvis_ehull, method: OptB88vdW}
+    caveats: ["A 0 K convex hull says nothing about thin-film metastability; deposited films are often amorphous or in another phase."]
+    # Every stable compound sits at 0, so ranking on it ties thousands of forms.
+    ties_at_best: true
+    planner_hint: "use as a hard limit (e.g. <= 0.05); rank on it only if the request asks for the most stable, since every stable compound scores 0"
+  - name: formation_energy_per_atom
+    kind: computed
+    synonyms: [formation energy]
+    unit: eV/atom
+    coverage: near_universal
+    db:
+      - {source: mp_summary, field: formation_energy_per_atom, method: PBE, query_min: formation_energy_per_atom_min, query_max: formation_energy_per_atom_max}
+      - {source: jarvis, field: _jarvis_formation_energy_peratom, method: OptB88vdW}
+  - name: band_gap
+    kind: measured_intrinsic
+    synonyms: [band gap, bandgap, energy gap, optical gap, Eg, E_g]
+    unit: eV
+    coverage: near_universal
+    literature: true
+    valid_range: [0, 20]
+    tolerance: 0.15
+    conditions: [thickness, temperature, measurement_method, gap_type]
+    planner_hint: "Database values are mostly PBE or OptB88vdW gaps, which run low. Give thresholds as real gaps; code loosens the database filter."
+    db:
+      - {source: jarvis, field: _jarvis_mbj_bandgap, method: TBmBJ}
+      - {source: mp_summary, field: band_gap, method: PBE, query_min: band_gap_min, query_max: band_gap_max, measured_min_factor: 0.5}
+      - {source: jarvis, field: _jarvis_optb88vdw_bandgap, method: OptB88vdW, measured_min_factor: 0.5}
+    caveats: ["PBE band gaps typically come out 30-50% too low; measured or TBmBJ values are preferred when they exist."]
+  - name: direct_band_gap
+    kind: measured_intrinsic
+    synonyms: [direct gap]
+    unit: ""
+    coverage: near_universal
+    db: [{source: mp_summary, field: is_gap_direct, method: PBE}]
+  - name: density
+    kind: measured_intrinsic
+    synonyms: [mass density]
+    unit: g/cm3
+    coverage: near_universal
+    literature: true
+    valid_range: [0, 25]
+    db:
+      - {source: mp_summary, field: density, method: relaxed structure, query_min: density_min, query_max: density_max}
+      - {source: jarvis, field: _jarvis_density, method: relaxed structure (OptB88vdW)}
+  # ---------------------------------------------------------------- dielectric and optical
+  - name: dielectric_constant
+    kind: measured_intrinsic
+    synonyms: [dielectric constant, relative permittivity, high-k, k value, permittivity, "εr", "ε r"]
+    required_to_replace: [frequency]
+    unit: ""
+    coverage: sparse
+    literature: true
+    valid_range: [1, 100000]
+    tolerance: 0.25
+    conditions: [thickness, frequency, temperature, deposition_method, substrate, sample_form]
+    split_by_form: true
+    # Shown but not scored unless the request asks for that condition (assigned without expert review).
+    check_when:
+      - {key: frequency, below: 1 kHz, unstated_above: 200, why: "below 1 kHz, space charge and electrode polarization can inflate the apparent permittivity"}
+      - {key: temperature, above: 100 C, why: "well above room temperature, conduction losses can inflate the apparent permittivity"}
+    db:
+      # Held above 200 (assigned without expert review): the ionic term diverges near a soft
+      # phonon mode, so DFPT values this large are usually artifacts, not materials.
+      - {source: mp_summary, field: e_total, method: DFPT, query_min: e_total_min, query_max: e_total_max, hold_above: 200, hold_why: "DFPT's ionic contribution diverges near a soft phonon mode, so values this large are often artifacts"}
+      - {source: jarvis, field: _jarvis_dfpt_piezo_max_dielectric, method: DFPT (OptB88vdW), hold_above: 200, hold_why: "DFPT's ionic contribution diverges near a soft phonon mode, so values this large are often artifacts"}
+    caveats: ["DFPT dielectric data covers only a small share of materials, so missing k values are expected."]
+  - name: refractive_index
+    kind: measured_intrinsic
+    synonyms: [refractive index]
+    required_to_replace: [wavelength]
+    unit: ""
+    coverage: sparse
+    literature: true
+    valid_range: [1, 10]
+    conditions: [wavelength, thickness, sample_form]
+    split_by_form: true
+    db: [{source: mp_summary, field: n, method: DFPT}]
+  - name: piezoelectric_modulus
+    kind: measured_intrinsic
+    synonyms: [piezoelectric coefficient]
+    unit: C/m2
+    coverage: sparse
+    db: [{source: mp_summary, field: e_ij_max, method: DFPT}]
+  # ---------------------------------------------------------------- mechanical
+  - name: bulk_modulus
+    kind: measured_intrinsic
+    synonyms: [bulk modulus]
+    unit: GPa
+    coverage: sparse
+    literature: true
+    valid_range: [0, 600]
+    conditions: [temperature, processing_state]
+    db:
+      - {source: mp_summary, field: bulk_modulus.vrh, method: DFT elastic}
+      - {source: jarvis, field: _jarvis_bulk_modulus_kv, method: DFT elastic}
+  - name: shear_modulus
+    kind: measured_intrinsic
+    synonyms: [shear modulus]
+    unit: GPa
+    coverage: sparse
+    literature: true
+    valid_range: [0, 600]
+    db:
+      - {source: mp_summary, field: shear_modulus.vrh, method: DFT elastic}
+      - {source: jarvis, field: _jarvis_shear_modulus_gv, method: DFT elastic}
+  # ---------------------------------------------------------------- magnetic
+  - name: magnetization_per_volume
+    kind: measured_intrinsic
+    synonyms: [saturation magnetization, magnetization]
+    unit: uB/A3
+    coverage: near_universal
+    db: [{source: mp_summary, field: total_magnetization_normalized_vol, method: PBE}]
+    caveats: ["Computed magnetization depends on the magnetic ordering assumed in the calculation."]
+  # ---------------------------------------------------------------- transport (computed)
+  - name: seebeck_n_type
+    kind: measured_intrinsic
+    synonyms: [n-type Seebeck coefficient]
+    unit: uV/K
+    coverage: sparse
+    db: [{source: jarvis, field: _jarvis_n-Seebeck, method: BoltzTraP magnitude, magnitude: true}]
+    caveats: ["Computed transport values assume a fixed temperature and carrier concentration that this API does not return. Check the JARVIS documentation before comparing them with measurements."]
+  - name: seebeck_p_type
+    kind: measured_intrinsic
+    synonyms: [p-type Seebeck coefficient]
+    unit: uV/K
+    coverage: sparse
+    db: [{source: jarvis, field: _jarvis_p-Seebeck, method: BoltzTraP}]
+    caveats: ["Computed transport values assume a fixed temperature and carrier concentration that this API does not return. Check the JARVIS documentation before comparing them with measurements."]
+  # ---------------------------------------------------------------- thermal and electrical breakdown
+  - name: thermal_conductivity
+    kind: measured_intrinsic
+    synonyms: [thermal conductivity, lattice thermal conductivity, kappa]
+    unit: W/mK
+    coverage: literature_only
+    literature: true
+    valid_range: [0.01, 5000]
+    tolerance: 0.25
+    conditions: [temperature, direction, sample_form, thickness]
+    split_by_form: true
+    caveats: ["Thermal conductivity depends on crystal direction, temperature, purity and grain size; thin films are usually much lower than bulk crystals."]
+  - name: breakdown_field
+    kind: condition_dependent
+    synonyms: [breakdown field, breakdown strength, critical electric field, critical field, dielectric strength, breakdown electric field]
+    unit: MV/cm
+    coverage: literature_only
+    literature: true
+    valid_range: [0.01, 100]
+    conditions: [thickness, temperature, measurement_method, sample_form]
+    caveats: ["Breakdown field depends on film thickness, electrodes, defects and how breakdown is defined; values from different papers are rarely comparable."]
+  # ---------------------------------------------------------------- superconductivity
+  - name: critical_temperature
+    kind: measured_intrinsic
+    synonyms: [Tc, critical temperature, superconducting transition temperature, transition temperature]
+    unit: K
+    coverage: literature_only
+    literature: true
+    valid_range: [0, 300]
+    tolerance: 0.25
+    conditions: [pressure, measurement_method, sample_form]
+    collections: [supercon]
+    caveats: ["Tc depends on composition, oxygen content, strain and sample quality; collection rows are second-hand values from the original papers."]
+  # ---------------------------------------------------------------- battery electrodes
+  - name: average_voltage
+    kind: measured_intrinsic
+    synonyms: [average voltage, intercalation voltage]
+    required_to_replace: [voltage_reference]
+    unit: V
+    coverage: near_universal
+    literature: true
+    valid_range: [-1, 7]
+    conditions: [voltage_reference, rate]
+    db: [{source: mp_electrodes, field: average_voltage, method: PBE+U, query_min: average_voltage_min, query_max: average_voltage_max}]
+    caveats: ["Computed voltages are relative to the working-ion metal."]
+  - name: max_volume_change
+    kind: measured_intrinsic
+    synonyms: [volume change on delithiation, volume expansion]
+    unit: fraction
+    coverage: near_universal
+    literature: true
+    valid_range: [0, 5]
+    db: [{source: mp_electrodes, field: max_delta_volume, method: PBE+U, query_min: max_delta_volume_min, query_max: max_delta_volume_max}]
+  - name: gravimetric_capacity
+    kind: condition_dependent
+    compare_on: [rate, voltage_window]
+    synonyms: [specific capacity]
+    required_to_replace: [rate]
+    unit: mAh/g
+    coverage: near_universal
+    literature: true
+    valid_range: [0, 4000]
+    conditions: [rate, cycle_number, voltage_window]
+    db: [{source: mp_electrodes, field: capacity_grav, method: theoretical, query_min: capacity_grav_min, query_max: capacity_grav_max}]
+  # ---------------------------------------------------------------- registered analysis tools
+  - name: lattice_mismatch
+    kind: computed
+    synonyms: [lattice mismatch, epitaxial strain, misfit strain]
+    unit: "%"
+    coverage: sparse
+    tool: lattice_mismatch
+    definition: "Smallest strain needed to match the material's lattice to a substrate surface (Zur-McGill matching of low-index planes), from database structures."
+    conditions: [substrate]
+    planner_hint: 'Needs the substrate in the criterion''s "at", e.g. {"substrate": "SrTiO3"}. Lower is better.'
+    caveats: ["Lattice mismatch is computed from database (DFT-relaxed) structures for low-index planes only; it ignores thermal expansion, relaxation by dislocations and the actual growth orientation."]
+  # ---------------------------------------------------------------- derived and static
+  - name: n_elements
+    kind: formula_calculable
+    unit: ""
+    coverage: near_universal
+    derived: n_elements
+  - name: toxicity_flag
+    kind: formula_calculable
+    unit: ""
+    coverage: near_universal
+    derived: toxicity_flag
+    caveats: ["Toxicity is judged per element, not per compound or oxidation state (e.g. Cr(III) versus Cr(VI))."]
+  - name: literature_support
+    unit: papers
+    coverage: literature_only
+    derived: literature_support
+    caveats: ["Literature support counts open-access papers with a verified claim within this run's paper budget. It is not a citation count."]

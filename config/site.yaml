@@ -1,0 +1,150 @@
+# Site admin layer.
+allowed_domains:
+  - api.materialsproject.org
+  - jarvis.nist.gov
+  - api.openalex.org
+  - api.crossref.org
+  - api.unpaywall.org
+  - doi.org
+  - arxiv.org
+  - europepmc.org
+  - www.ebi.ac.uk                # Europe PMC search API and open-access full text
+  # Research repositories. Checked 2026-11-30: robots.txt does not disallow document links, and
+  # no term we read clearly bans paced, small-scale use. This is not explicit permission.
+  - www.osti.gov                 # policy bans unauthorized "excessive" automated requests
+  - www.repository.cam.ac.uk     # reuse depends on each item's licence
+  - infoscience.epfl.ch          # use beyond personal, non-commercial needs rights-holder consent
+  # Left out on purpose: HAL, Antwerp and Durham block AI crawlers by name in robots.txt.
+  # Add open-access repository domains here. Full-text links elsewhere are blocked
+  # and logged, and the reader falls back to the abstract.
+
+# Landscape role labels (established, replaced, ...) are model judgments that tested as
+# unreliable on 2026-12-01. While false they appear only as "mentions to review".
+landscape_use_labels: false
+# Materials quoted in the literature read join the candidates, tagged only "mentioned in ...".
+landscape_mentions_join: true
+
+# Paper search services. arXiv's API runs on export.arxiv.org and is paced by the arxiv.org delay.
+literature_sources: [openalex, europepmc, crossref, arxiv]
+# OpenAlex semantic search (search.semantic) alongside keyword search, for searches on the
+# request's context: reviews, recent papers, literature seeding. Searches that name a material
+# stay keyword-only, since embeddings match formulas poorly.
+semantic_search: true
+
+# Seconds between requests to one host. A longer robots.txt Crawl-delay also applies.
+# arxiv.org: its robots.txt asks for 15 seconds.
+request_delays:
+  default: 1.0
+  arxiv.org: 15.0
+
+# Unpaywall is not used (decided 2026-12-01). It would be enabled by a contact address here.
+contact_email: ""
+
+# Google Gemini through its OpenAI-compatible endpoint. On the free tier Google lists
+# these models as "used to improve our products": do not send confidential requests.
+# Rate limits depend on the project: check https://aistudio.google.com/rate-limit and set
+# requests_per_minute at or below the limit shown. The values here are cautious guesses.
+llm:
+  # Claude first for every role (paid; chosen 2026-12-02 for each step's difficulty): the
+  # planner on Opus 5.5, the screener and narrator on Sonnet 5.5, paper reads and scope checks
+  # on Haiku 5.5. Each role then falls back, in order, to free models when Claude is
+  # unavailable (no key, overloaded, rate-limited, timed out): Gemini, then Groq gpt-oss-120b,
+  # then Gemma 4 26B. A safety refusal is never sent on to another model. Tested 2026-12-01 on
+  # a table and a scope check: all correct. Groq gpt-oss-120b: 2-4 s per call, 1000
+  # requests/day, 8000 tokens/minute (too small for full-paper reads). Gemma 4 26B: about 30 s
+  # per call.
+  screener:
+    provider: anthropic
+    model: claude-sonnet-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    effort: medium
+    fallbacks:
+      - &flash
+        provider: openai_compatible
+        model: gemini-3.8-flash
+        base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+        api_key_env: GEMINI_API_KEY
+        effort: low
+        requests_per_minute: 5
+        max_tries: 2                 # often overloaded: move on to the next model quickly
+      - &groq
+        provider: openai_compatible
+        model: openai/gpt-oss-120b
+        base_url: "https://api.groq.com/openai/v1/"
+        api_key_env: GROQ_API_KEY
+        effort: low                  # gpt-oss spends output tokens on reasoning
+        requests_per_minute: 30
+        tokens_per_minute: 8000
+      - &gemma
+        provider: openai_compatible
+        model: gemma-4-26b-a4b-it
+        base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+        api_key_env: GEMINI_API_KEY
+        requests_per_minute: 15
+        tokens_per_minute: 16000     # free tier: input tokens per minute (one full paper a minute)
+        max_tries: 8                 # the last resort: wait out busy periods longer
+  planner:
+    provider: anthropic
+    model: claude-opus-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    effort: medium
+    fallbacks: [{<<: *flash, effort: medium}, *groq, *gemma]
+  # The chat assistant (agent/loop.py): Claude with tools over a finished run. Tool use runs on
+  # Claude only, so it has no free fallbacks; without a key the chat says it is unavailable.
+  assistant:
+    provider: anthropic
+    model: claude-opus-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    effort: medium
+  narrator:
+    provider: anthropic
+    model: claude-sonnet-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    effort: low
+    fallbacks: [*flash, *groq, *gemma]
+  reader: &haiku               # one paper per call, so most requests come from here
+    provider: anthropic
+    model: claude-haiku-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    effort: low
+    fallbacks:
+      - &lite
+        provider: openai_compatible
+        model: gemini-3.5-flash-lite
+        base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+        api_key_env: GEMINI_API_KEY
+        effort: low
+        requests_per_minute: 10
+      - *groq
+      - *gemma
+  scope_checker: *haiku         # labels database results in or out of the plan's scope
+
+# Requests per day, per model. 500 is what Gemini's free tier reported for this model on
+# 2026-11-30; limits can change. Models not listed are counted but not limited in advance.
+daily_request_limits:
+  openai/gpt-oss-120b: 1000
+  gemini-3.5-flash-lite: 500
+
+# Illustrative starting list. An admin must review it before real use.
+blocklisted_elements: [Be, "As", Cd, Hg, Tl, Pb, Po, Se, Te, Tc, Pm, At, Rn, Fr, Ra, Ac, Th, Pa, U, Np, Pu]
+toxicity_sources:
+  - "PLACEHOLDER: site admin must record the sources behind this list"
+
+allowed_score_tiers: [measured, computed, ml_predicted]
+
+budgets:
+  max_candidates: 20
+  seed_papers: 8
+  max_papers_per_candidate: 8
+  max_search_results: 25
+  landscape_reviews: 5
+  landscape_extra_reviews: 2
+  landscape_frontier: 8
+  landscape_chunks: 2
+  max_chars_per_paper: 40000
+  max_found_candidates: 10
+  gap_candidates: 5
+  gap_papers: 2
+  chat_searches: 3               # follow-up paper searches the chat assistant may make per run
+  chat_search_papers: 4          # papers read per follow-up search
+  resolve_pairs: 25

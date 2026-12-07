@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block thread %}
+{% if request_text %}{% include "_request.html" %}{% endif %}
+<div class="msg agent"><div class="avatar">M</div><div class="body">
+  <div class="who">Materials Triage</div>
+  <div class="note bad"><strong>Could not draft a plan.</strong> {{ message }}</div>
+  <div class="actions"><a class="btn" href="/">Start a new request</a></div>
+</div></div>
+{% endblock %}

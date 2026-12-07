@@ -1,0 +1,10 @@
+<div class="composer"><div class="col">
+  <form class="composer chat" id="chat-form" method="post" action="/runs/{{ run_id }}/chat">
+    <div class="box">
+      <textarea name="text" rows="1" required maxlength="4000"
+        placeholder="Ask about the shortlist, e.g. why is HfO2 above ZrO2? what is missing for LaAlO3? weight band gap more"></textarea>
+      <button class="send" aria-label="Send" title="Send">➤</button>
+    </div>
+  </form>
+  <div class="hint">The assistant answers from this run's evidence, with a source for every value. Plan changes are shown to you before they're applied.</div>
+</div></div>

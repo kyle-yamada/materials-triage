@@ -1,0 +1,21 @@
+# Structure families a request may name, and how Materials Project labels them.
+# `words`: what a plan's family anchor says (matched as whole words, any case).
+# `labels`: text in Materials Project's robocrystallographer mineral type for a member
+# (any case, as a substring: "Orthorhombic Perovskite" and "(Cubic) Perovskite" both match).
+# A missing label never rules a form out: distorted members are often unlabelled.
+# Assigned without expert review (2026-12-04).
+families:
+  - {name: perovskite, words: [perovskite, perovskites], labels: [perovskite]}
+  - {name: spinel, words: [spinel, spinels], labels: [spinel]}
+  - {name: fluorite, words: [fluorite, fluorites], labels: [fluorite]}
+  - {name: garnet, words: [garnet, garnets], labels: [garnet]}
+  - {name: rutile, words: [rutile], labels: [rutile]}
+  - {name: rocksalt, words: [rocksalt, rock salt, rock-salt, halite], labels: [rock salt, rocksalt, halite]}
+  - {name: wurtzite, words: [wurtzite], labels: [wurtzite]}
+  - {name: zincblende, words: [zincblende, zinc blende, sphalerite], labels: [zincblende, zinc blende, sphalerite]}
+  - {name: corundum, words: [corundum], labels: [corundum]}
+  - {name: pyrochlore, words: [pyrochlore, pyrochlores], labels: [pyrochlore]}
+  - {name: olivine, words: [olivine, olivines], labels: [olivine]}
+  - {name: ilmenite, words: [ilmenite], labels: [ilmenite]}
+  - {name: delafossite, words: [delafossite, delafossites], labels: [delafossite]}
+  - {name: scheelite, words: [scheelite], labels: [scheelite]}

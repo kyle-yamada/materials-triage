@@ -1,0 +1,119 @@
+# {% if plan.candidate_mode == "given" %}Findings{% else %}Shortlist{% endif %}
+
+**Request:** {{ request | md }}
+
+**Read as:** {{ plan.scope.description | md }}
+{% if incomplete %}
+
+**⚠ This run is incomplete.** Some steps failed: {% for k, v in incomplete.items() %}{{ v }} {{ k }}{% if not loop.last %}, {% endif %}{% endfor %}. Do not rely on this result; see the audit view.
+{% endif %}
+{% if skipped_reads %}
+
+**Note:** {{ skipped_reads }} paper(s) were left out because no model answered in time.
+{% endif %}
+{% if plan.clarifying_question %}
+
+**Please clarify:** {{ plan.clarifying_question | md }} Until then the results rest on assumptions.
+{% endif %}
+{% if plan.scope.accepted_toxic_elements %}
+
+**Blocklisted elements allowed because the request accepted them:** {{ plan.scope.accepted_toxic_elements | join(", ") }}.
+{% endif %}
+{% if gaps %}
+
+**⚠ Missing key evidence:** {% for p, have, total in gaps %}{{ p | term }} ({% if have == 0 %}no ranked candidate has a counted value, so the ranking ignores it{% else %}counted for {{ have }} of {{ total }}{% endif %}){% if not loop.last %}; {% endif %}{% endfor %}.
+{% endif %}
+{% set shown = [] %}
+{% if output == "pareto" and pareto %}
+
+## Best trade-offs
+No other candidate beats these on every criterion where both have a value. The order means nothing; the weighted ranking is in the audit view.
+
+| Material | Counted values |
+|---|---|
+{% for r in pareto if not r.dominated_by %}{% set _ = shown.append(r.id) %}
+| {{ candidates[r.id].label | md }} | {% for p, v in r["values"].items() %}{{ p | term }} {{ v | fmt }}{% if p in matrix[r.id] and matrix[r.id][p].value == v %}{{ matrix[r.id][p] | cites }}{% endif %}{% if not loop.last %}; {% endif %}{% else %}-{% endfor %} |
+{% endfor %}
+{% elif ranked %}
+
+| Rank | Material | Score | Coverage | {% if key %}{{ key | term }}{% else %}Key number{% endif %} | Unknown |
+|---|---|---|---|---|---|
+{% for s in ranked %}{% set _ = shown.append(s.id) %}
+| {{ s.rank }} | {{ candidates[s.id].label | md }} | {{ "%.2f"|format(s.score) }} | {{ "%.0f"|format(100 * s.coverage) }}% | {% if key %}{{ matrix[s.id][key] | cell | md }}{{ matrix[s.id][key] | cites }}{% else %}-{% endif %} | {% for p in s.missing + s.incomparable %}{{ p | term }}{% if not loop.last %}, {% endif %}{% else %}-{% endfor %} |
+{% endfor %}
+{% elif not ranking %}
+
+**No candidate has evidence to show.**
+{% elif plan.candidate_mode != "given" %}
+
+**No ranking: nothing in the evidence meaningfully separates these candidates.**
+{% endif %}
+{% if ranking %}
+
+## Why
+{% for s in ranking if s.id in shown or not shown %}
+- **{{ candidates[s.id].label | md }}:** {{ rationales[s.id] | rationale }}
+{% endfor %}
+{% endif %}
+{% set listed = ranking | map(attribute="id") | list %}
+{% set others = [] %}
+{% for i in (unranked | map(attribute="id") | list) + (unsupported | list) %}{% if i not in shown and (shown or i not in listed) %}{% set _ = others.append(i) %}{% endif %}{% endfor %}
+{% if others %}
+
+**Also considered, not ranked** ({% if shown %}no values comparable with the ranked ones{% else %}no property values found{% endif %}; see the audit view): {% for i in others %}{{ candidates[i].label | md }}{% if not loop.last %}, {% endif %}{% endfor %}.
+{% endif %}
+{% if stated %}
+
+**Stated limits:** {% if met_all %}{{ met_all | length }} of {{ ranking | length }} candidates have counted evidence meeting every one ({% for i in met_all %}{{ i | md }}{% if not loop.last %}, {% endif %}{% endfor %}).{% else %}no candidate has evidence that it meets every one.{% endif %}
+
+{% endif %}
+{% if failed or db_failed %}
+
+**Removed:** {% if failed %}{{ failed | length }} candidate{{ "s" if failed | length != 1 else "" }} whose evidence fails a required limit ({% for x in failed %}{{ x.id | md }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}{% if failed and db_failed %}; {% endif %}{% if db_failed %}{{ db_failed }} screened out on database values{% endif %}.
+
+{% endif %}
+{% set routes = chains | selectattr("route") | list %}
+{% set chains = chains | rejectattr("route") | list %}
+{% if chains or routes %}
+
+## From chains of relations
+{% for ch in chains[:5] %}
+- **{{ ch.claim.subject | md }}:** {% for h in ch.hops %}{% if h.property.startswith("relation:") %}{{ h.conditions.get("subject_as_written", h.subject) | md }} {{ h.property[9:] | replace("_", " ") }} {{ h.conditions.get("to", "") | md }}{% else %}{{ h.property | term }} {{ h.value | fmt }}{% endif %} [#{{ h.id }}]{% if not loop.last %}; {% endif %}{% endfor %}.{% if ch.claim.conditions.get("caveat") %} *Caveat: {{ ch.claim.conditions["caveat"] | md }}.*{% endif %}{% if ch.mentions is not none and ch.mentions <= unexplored_max %} **Possibly new.**{% endif %}
+
+{% endfor %}
+{% if chains | length > 5 %}
+- and {{ chains | length - 5 }} more in the audit view
+{% endif %}
+{% for ch in routes[:3] %}
+- **Route for {{ ch.claim.subject | md }}:** {{ ch.route | md }}{% if ch.claim.conditions.get("route_conditions") %} ({{ ch.claim.conditions["route_conditions"] | md }}){% endif %} [#{{ ch.claim.id }}]
+{% endfor %}
+{% if routes | length > 3 %}
+- and {{ routes | length - 3 }} more process routes in the audit view
+{% endif %}
+
+A chain is a hypothesis built from verified statements, not a measured value.
+{% endif %}
+{% if plan.candidate_mode == "given" %}
+
+## Reported values from papers
+{% for c in reported[:12] %}
+- {{ c.subject | md }}: {{ c.property | term }} = {{ c.value | fmt }} {{ c.unit | md }} ({{ c.tier }}) [#{{ c.id }}]
+{% else %}
+- No verified value was found in the open-access papers searched.
+{% endfor %}
+{% if reported | length > 12 %}
+- and {{ reported | length - 12 }} more, with their conditions, in the audit view
+{% endif %}
+{% endif %}
+
+## Caveats
+{% for c in caveats[:4] %}
+- {{ c | md }}
+{% else %}
+- none recorded
+{% endfor %}
+{% if caveats | length > 4 %}
+- and {{ caveats | length - 4 }} more in the audit view
+{% endif %}
+
+*The audit view has the rest: how the field describes this, values measured under other conditions, every search, and every dropped extraction. A triage aid for choosing what to test, not a scientific claim; open-access literature only.*

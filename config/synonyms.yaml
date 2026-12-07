@@ -1,0 +1,118 @@
+# Common names for materials. Extend freely; this is data, not code.
+formulas:
+  hafnia: HfO2
+  hafnium oxide: HfO2
+  hafnium dioxide: HfO2
+  zirconia: ZrO2
+  zirconium dioxide: ZrO2
+  zirconium oxide: ZrO2
+  alumina: Al2O3
+  aluminium oxide: Al2O3
+  aluminum oxide: Al2O3
+  yttria: Y2O3
+  yttrium oxide: Y2O3
+  lanthana: La2O3
+  lanthanum oxide: La2O3
+  ceria: CeO2
+  cerium oxide: CeO2
+  silica: SiO2
+  silicon dioxide: SiO2
+  titania: TiO2
+  titanium dioxide: TiO2
+  tantalum pentoxide: Ta2O5
+  gallium oxide: Ga2O3
+  gallium nitride: GaN
+  aluminium nitride: AlN
+  aluminum nitride: AlN
+  silicon carbide: SiC
+  zinc oxide: ZnO
+  tin oxide: SnO2
+  hematite: Fe2O3
+  lanthanum aluminate: LaAlO3
+  hzo: Hf0.5Zr0.5O2              # hafnium zirconium oxide, the usual 1:1 composition
+  hafnium zirconium oxide: Hf0.5Zr0.5O2
+  diamond: C
+  boron nitride: BN
+  silicon: Si
+  germanium: Ge
+named:     # materials identified by name, not formula
+  polycarbonate: [PC]
+  polyetherimide: [PEI, Ultem]
+  polyimide: [PI, Kapton]
+  polypropylene: [PP, BOPP]
+  polyvinylidene fluoride: [PVDF]
+  indium tin oxide: [ITO]
+  graphene: []
+
+# Names and labels that identify a crystal form: composition AND space group number.
+# Only well-established entries. A label missing here is never guessed.
+#   names:  stand-alone names that imply the form
+#   labels: form words or prefixes used with this formula (greek letter spelled out, m/t/c prefixes
+#           are expanded by code)
+forms:
+  - {formula: C, spacegroup: 227, label: diamond, names: [diamond]}
+  - {formula: C, spacegroup: 194, label: graphite, names: [graphite]}
+  - {formula: Ga2O3, spacegroup: 12, label: beta}
+  - {formula: Al2O3, spacegroup: 167, label: alpha, names: [corundum]}
+  - {formula: Fe2O3, spacegroup: 167, label: alpha, names: [hematite]}
+  - {formula: TiO2, spacegroup: 136, label: rutile, names: [rutile]}
+  - {formula: TiO2, spacegroup: 141, label: anatase, names: [anatase]}
+  - {formula: HfO2, spacegroup: 14, label: monoclinic}
+  - {formula: ZrO2, spacegroup: 14, label: monoclinic}
+  - {formula: BN, spacegroup: 194, label: hexagonal}
+  - {formula: BN, spacegroup: 216, label: cubic}
+  - {formula: BN, spacegroup: 186, label: wurtzite}
+  - {formula: GaN, spacegroup: 186, label: wurtzite}
+  - {formula: AlN, spacegroup: 186, label: wurtzite}
+  - {formula: ZnO, spacegroup: 186, label: wurtzite}
+  - {formula: GaN, spacegroup: 216, label: zincblende}
+  # SiC polytypes (4H, 6H) share space group 186, so a space group cannot tell them apart:
+  # they are deliberately not listed.
+
+# Spellings of one word, for matching property names in quotes. Each line lists the forms of one
+# word; any of them matches any other. The -isation/-ization and -ise/-ize endings are handled by
+# code. Lowercase only.
+spellings:
+  - [remanent, remnant]
+  - [aluminium, aluminum]
+  - [sulphide, sulfide]
+  - [sulphur, sulfur]
+  - [caesium, cesium]
+  - [fibre, fiber]
+  - [colour, color]
+  - [vapour, vapor]
+  - [behaviour, behavior]
+  - [ageing, aging]
+  - [modelling, modeling]
+  - [dielectric, dielectrical]
+
+# Abbreviations spelled out in literature searches. Search engines match words, and papers spell
+# these out in titles and abstracts far more reliably than they abbreviate them. Lowercase keys;
+# only abbreviations with one common meaning in materials science.
+abbreviations:
+  ald: atomic layer deposition
+  peald: plasma enhanced atomic layer deposition
+  ale: atomic layer etching
+  cvd: chemical vapor deposition
+  pecvd: plasma enhanced chemical vapor deposition
+  mocvd: metal organic chemical vapor deposition
+  pvd: physical vapor deposition
+  pld: pulsed laser deposition
+  mbe: molecular beam epitaxy
+  sofc: solid oxide fuel cell
+  sofcs: solid oxide fuel cell
+  mosfet: metal oxide semiconductor field effect transistor
+  mosfets: metal oxide semiconductor field effect transistor
+  cmos: complementary metal oxide semiconductor
+  tft: thin film transistor
+  tfts: thin film transistor
+  hemt: high electron mobility transistor
+  hemts: high electron mobility transistor
+  oled: organic light emitting diode
+  oleds: organic light emitting diode
+  feram: ferroelectric random access memory
+  dram: dynamic random access memory
+  mlcc: multilayer ceramic capacitor
+  mlccs: multilayer ceramic capacitor
+  tco: transparent conducting oxide
+  tcos: transparent conducting oxide

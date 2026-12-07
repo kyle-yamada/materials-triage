@@ -1,0 +1,4 @@
+# Scientist layer. All optional.
+# weights: {dielectric_constant: 0.35}
+# top_n: 10
+# missing_policy: renormalize

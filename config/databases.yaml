@@ -1,0 +1,19 @@
+# Computed-materials databases used as screen sources from a local, versioned snapshot. An
+# administrator downloads each snapshot once into <site>/databases/<file>; nothing is fetched at
+# run time. Add one only after checking its licence. Materials Project is queried live (its API
+# filters on the server) and is not listed here.
+databases:
+  - id: jarvis
+    title: JARVIS-DFT 3D (dft_3d)
+    version: "2022-12-12"
+    doi: 10.6084/m9.figshare.6815699
+    licence: CC BY 4.0
+    citation: >-
+      Choudhary et al., The joint automated repository for various integrated simulations
+      (JARVIS) for data-driven materials design, npj Computational Materials 6, 173 (2020).
+      Dataset jdft_3d-12-12-2022, https://doi.org/10.6084/m9.figshare.6815699
+    # Download (41 MB zip, 75,993 entries; the release jarvis-tools loads as 'dft_3d'; checked
+    # 2026-12-02: CC BY 4.0 on Figshare): https://ndownloader.figshare.com/files/38521619
+    # Not the newer jdft_3d-9-24-2025 (93,902 entries): its ehull values are not hull distances
+    # (median 1.7 eV/atom; monoclinic HfO2 1.78, where the 2022 release and the live API give 0).
+    file: jarvis/jdft_3d-12-12-2022.json.zip

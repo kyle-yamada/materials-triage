@@ -1,0 +1,31 @@
+# Curated collections: datasets experts compiled from the literature. An administrator downloads
+# each one once into <site>/collections/<file>; nothing is fetched at run time. Add a collection
+# only after checking its licence and terms. Values are measured and second-hand.
+collections:
+  - id: supercon
+    title: MDR SuperCon Datasheet
+    version: "240322"
+    doi: 10.48505/nims.4487
+    licence: CC BY 4.0
+    citation: >-
+      Center for Basic Research on Materials. MDR SuperCon Datasheet Ver.240322,
+      National Institute for Materials Science (NIMS). https://doi.org/10.48505/nims.4487
+    # Download: https://mdr.nims.go.jp/filesets/2347b413-9c15-43b7-90e6-41fe9243b1a5/download
+    # (20240322_MDR_OAndM.txt, oxide and metallic superconductors; checked 2026-12-01:
+    # CC BY 4.0, robots.txt does not exclude /filesets/).
+    file: supercon-240322/raw/OAndM.txt
+    format: tsv
+    skip_rows: 1                      # a second header row of short column codes
+    formula: chemical formula
+    space_group: international table number
+    reference:
+      title: title of reference
+      journal: journal
+      year: publication year of reference
+    properties:
+      - property: critical_temperature
+        column: Tc (of this sample) recommended
+        unit: K
+        method_column: tc measurement method
+        conditions:
+          pressure_study_max: maximum pressure applied   # the row comes from a pressure study

@@ -1,0 +1,19 @@
+# Unit conversions applied by code. Each group lists spellings and their factor to the first unit.
+groups:
+  - {S/cm: 1, mS/cm: 0.001, "uS/cm": 0.000001, S/m: 0.01}
+  - {MV/cm: 1, MVcm-1: 1, kV/cm: 0.001, V/nm: 10, kV/mm: 0.01, V/cm: 0.000001, MV/m: 0.01, V/m: 0.00000001}
+  - {GPa: 1, MPa: 0.001}
+  - {eV: 1, meV: 0.001}
+  - {g/cm3: 1, kg/m3: 0.001}
+  - {W/mK: 1, W/m/K: 1, "W/(mK)": 1, "Wm-1K-1": 1, mW/mK: 0.001}
+  - {V: 1, mV: 0.001}
+  - {mAh/g: 1}
+  - {mmol/g: 1, mol/kg: 1}
+  - {"uV/K": 1, "mV/K": 1000}
+  # growth per cycle (ALD)
+  - {"Å/cycle": 1, "A/cycle": 1, "Å/cy": 1, "Å/cyc": 1, nm/cycle: 10, nm/cy: 10, nm/cyc: 10, pm/cycle: 0.01}
+  # rate constants
+  - {"1/min": 1, "min-1": 1, "1/s": 60, "s-1": 60, "1/h": 0.016666666666666666, "h-1": 0.016666666666666666}
+
+# Quantities usually written as powers of ten. A bare "1012" in these units is suspect.
+spans_orders_of_magnitude: [cycles, cycle, "cm-2", "cm-3", "cm-2 eV-1", "eV-1 cm-2", ohm cm, A/cm2, S/cm, s, hours]

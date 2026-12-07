@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Proposed plan change · Materials Triage{% endblock %}
+{% block thread %}
+{% include "_request.html" %}
+<div class="msg user"><div class="bubble">{{ instruction }}</div></div>
+<div class="msg agent"><div class="avatar">M</div><div class="body">
+  <div class="who">Materials Triage</div>
+  <div class="card">
+    <h2>Proposed plan change</h2>
+    <div class="prose"><pre>{{ result.diff }}</pre></div>
+    {% if result.notes %}<ul>{% for n in result.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+    {% if status.state == "done" and not result.rescorable %}
+    <div class="note"><strong>This change needs a new run:</strong> {{ result.reasons | join("; ") }}. The saved evidence does not cover it.</div>
+    <div class="actions"><a class="btn" href="/runs/{{ run_id }}">Back to the report</a></div>
+    {% else %}
+    <form method="post" action="/runs/{{ run_id }}/edit" data-busy="Applying…">
+      <input type="hidden" name="instruction" value="{{ instruction }}"><input type="hidden" name="apply" value="1">
+      <div class="actions">
+        <button type="submit" class="btn primary">{{ "Apply to the plan" if status.state == "awaiting_review" else "Rescore from saved evidence" }}</button>
+        <a class="btn" href="/runs/{{ run_id }}">Discard</a>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div></div>
+{% endblock %}

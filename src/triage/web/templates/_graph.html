@@ -1,0 +1,327 @@
+<style>
+.gwrap{position:relative;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow);overflow:hidden}
+.gbar{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;padding:.55rem .75rem;border-bottom:1px solid var(--line);font-size:13px}
+.gbar input[type=search]{flex:1;min-width:10rem;padding:.3rem .55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.gbar label{display:inline-flex;align-items:center;gap:.3rem;color:var(--muted);cursor:pointer;white-space:nowrap}
+.gbar button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:.25rem .6rem;cursor:pointer;font-size:13px}
+#gsvg{display:block;width:100%;height:68vh;min-height:420px;cursor:grab;touch-action:none;user-select:none}
+#gsvg.panning{cursor:grabbing}
+#gsvg .e{stroke:var(--line);stroke-width:1.3;fill:none}
+#gsvg .e.evidence{stroke:var(--muted);stroke-opacity:.35}
+#gsvg .e.relation{stroke:var(--accent);stroke-width:2}
+#gsvg .e.supports{stroke:var(--warn);stroke-width:1.8;stroke-dasharray:5 3}
+#gsvg .e.form{stroke:var(--muted);stroke-dasharray:2 3}
+#gsvg .e.traced_to{stroke:var(--bad);stroke-dasharray:6 3}
+#gsvg .hit{stroke:transparent;stroke-width:12;fill:none;cursor:pointer}
+#gsvg .n circle,#gsvg .n rect{stroke:var(--panel);stroke-width:1.5;cursor:pointer}
+#gsvg .n text{font-size:inherit;fill:var(--text);paint-order:stroke;stroke:var(--panel);stroke-width:3px;pointer-events:none}
+#gsvg .n.minor text{display:none}
+#gsvg .n.minor.show text,#gsvg .n.sel text,#gsvg.zoomed .n.lbl text{display:block}
+#gsvg .dim{opacity:.12}
+#gsvg .sel circle,#gsvg .sel rect{stroke:var(--text);stroke-width:2.5}
+#gsvg .e.sel{stroke-width:3.5;stroke-opacity:1}
+#gsvg .match circle,#gsvg .match rect{stroke:var(--warn);stroke-width:3}
+.glegend{display:flex;flex-wrap:wrap;gap:.25rem .9rem;padding:.45rem .75rem;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.glegend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:.3rem;vertical-align:-1px}
+.glegend s{display:inline-block;width:18px;border-top:2px solid;margin-right:.3rem;vertical-align:3px;text-decoration:none}
+.gpanel{position:absolute;top:3.1rem;right:.6rem;width:min(23rem,calc(100% - 1.2rem));max-height:calc(68vh - 1rem);overflow-y:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.16);padding:.7rem .85rem;font-size:13.5px;line-height:1.45}
+.gpanel h3{margin:0 1.6rem .2rem 0;font-size:15px}
+.gpanel .x{position:absolute;top:.4rem;right:.5rem;border:none;background:none;font-size:18px;cursor:pointer;color:var(--muted)}
+.gpanel .kind{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.gpanel dl{display:grid;grid-template-columns:auto 1fr;gap:.1rem .6rem;margin:.4rem 0;font-size:13px}
+.gpanel dt{color:var(--muted)} .gpanel dd{margin:0;overflow-wrap:anywhere}
+.gpanel h4{margin:.7rem 0 .25rem;font-size:13px}
+.gpanel .claim{border-top:1px solid var(--line);padding:.4rem 0}
+.gpanel .claim .what{font-weight:600}
+.gpanel .claim .meta{font-size:12px;color:var(--muted)}
+.gpanel .claim blockquote{margin:.25rem 0;padding-left:.55rem;border-left:3px solid var(--accent);font-style:italic;font-size:13px}
+.gpanel .nb{display:block;text-align:left;width:100%;border:none;background:none;padding:.15rem 0;color:var(--accent);cursor:pointer;font-size:13px}
+.gempty{padding:2rem;text-align:center;color:var(--muted)}
+</style>
+<div class="gwrap" id="gwrap">
+  <div class="gbar">
+    <input type="search" id="gsearch" placeholder="Find a material, paper or claim id (#12)" aria-label="Find in the graph">
+    <label><input type="checkbox" data-hide="paper" checked> papers</label>
+    <label><input type="checkbox" data-hide="database" checked> database entries</label>
+    <label><input type="checkbox" data-hide="derived" checked> tools and chains</label>
+    <label><input type="checkbox" data-hide="context" checked> contexts</label>
+    <button type="button" id="gfit">Fit</button>
+  </div>
+  <svg id="gsvg" role="img" aria-label="Evidence graph of this run: materials, sources and the claims linking them"><g id="gview"><g id="gedges"></g><g id="gnodes"></g></g></svg>
+  <div class="gpanel" id="gpanel" hidden></div>
+  <div class="glegend" id="glegend"></div>
+</div>
+<p class="small muted">Each line between a material and a source carries every claim the source gives about it. Coloured lines are relations a paper states, dashed amber lines lead from the claims a chain of relations rests on to its conclusion, and dotted lines join a database form to its composition. Click any node or line for details; drag to move, scroll to zoom.</p>
+<script>
+(async () => {
+  const svg = document.getElementById("gsvg"), view = document.getElementById("gview");
+  const gE = document.getElementById("gedges"), gN = document.getElementById("gnodes");
+  const panel = document.getElementById("gpanel");
+  const NS = "http://www.w3.org/2000/svg";
+  let data;
+  try {
+    const r = await fetch("/runs/{{ run_id }}/graph.json");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    data = await r.json();
+  } catch (err) {
+    document.getElementById("gwrap").replaceChildren(Object.assign(document.createElement("div"),
+      {className: "gempty", textContent: "The graph could not be loaded: " + err.message}));
+    return;
+  }
+  if (!data.nodes.length) {
+    document.getElementById("gwrap").replaceChildren(Object.assign(document.createElement("div"),
+      {className: "gempty", textContent: "This run recorded no evidence."}));
+    return;
+  }
+  const claims = data.claims;
+  const css = getComputedStyle(document.documentElement);
+  const C = n => css.getPropertyValue(n).trim();
+  const KIND = {
+    candidate: {color: C("--accent"), r: 11, name: "candidate"},
+    hypothesis: {color: C("--warn"), r: 9, name: "chain conclusion"},
+    material: {color: "#7f8fa6", r: 7, name: "other material or form"},
+    context: {color: "#9b6fc2", r: 8, name: "context"},
+    figure: {color: "#c26f9b", r: 6, name: "figure of merit"},
+    paper: {color: "#d08a3a", r: 5, name: "paper", minor: true},
+    database: {color: "#5a8fd0", r: 5, name: "database entry", minor: true},
+    derived: {color: "#8a8a80", r: 5, name: "tool or chain", minor: true},
+    static: {color: "#8a8a80", r: 5, name: "reference data", minor: true},
+  };
+  const kindOf = n => KIND[n.kind] || KIND.material;
+  const HIDE_GROUP = {paper: ["paper"], database: ["database"], derived: ["derived", "static"], context: ["context", "figure"]};
+  const nodes = data.nodes, byId = new Map(nodes.map(n => [n.id, n]));
+  const edges = data.edges.filter(e => byId.has(e.source) && byId.has(e.target))
+    .map(e => ({...e, s: byId.get(e.source), t: byId.get(e.target)}));
+  const adj = new Map(nodes.map(n => [n.id, []]));
+  edges.forEach(e => { adj.get(e.source).push(e); adj.get(e.target).push(e); });
+
+  // ---- layout: a small force simulation, run before drawing ----
+  const W = 1000, H = 700;
+  const cands = nodes.filter(n => n.kind === "candidate");
+  cands.forEach((n, i) => { const a = 2 * Math.PI * i / Math.max(1, cands.length);
+    n.x = W / 2 + 180 * Math.cos(a); n.y = H / 2 + 180 * Math.sin(a); });
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  nodes.forEach(n => { if (n.x == null) { n.x = W / 2 + (rnd() - .5) * 600; n.y = H / 2 + (rnd() - .5) * 450; } n.vx = 0; n.vy = 0; });
+  const LEN = {evidence: 70, relation: 110, supports: 100, form: 55, traced_to: 90};
+  function tick(alpha) {
+    for (let i = 0; i < nodes.length; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {
+        const b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || .01;
+        if (d2 > 160000) continue;
+        const f = 2600 * alpha / d2; const d = Math.sqrt(d2);
+        dx /= d; dy /= d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+      }
+    }
+    edges.forEach(e => { const a = e.s, b = e.t; const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || .01; const k = (d - (LEN[e.kind] || 60)) / d * .06 * alpha;
+      a.vx += dx * k; a.vy += dy * k; b.vx -= dx * k; b.vy -= dy * k; });
+    nodes.forEach(n => { n.vx += (W / 2 - n.x) * .004 * alpha; n.vy += (H / 2 - n.y) * .004 * alpha;
+      if (n.fixed) { n.vx = n.vy = 0; return; }
+      n.x += n.vx; n.y += n.vy; n.vx *= .6; n.vy *= .6; });
+  }
+  for (let i = 0; i < 500; i++) tick(1 - i / 540);
+
+  // ---- drawing ----
+  const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+  edges.forEach(e => {
+    e.g = mk("g", {}, gE);
+    e.line = mk("line", {class: "e " + e.kind}, e.g);
+    e.hit = mk("line", {class: "hit"}, e.g);
+    const t = mk("title", {}, e.hit); t.textContent = (e.label ? e.label + " · " : "") + e.claims.length + " claim" + (e.claims.length === 1 ? "" : "s");
+    e.hit.addEventListener("click", ev => { ev.stopPropagation(); select({edge: e}); });
+  });
+  nodes.forEach(n => {
+    const k = kindOf(n);
+    // Labels: candidates, chain conclusions and contexts always; other materials once zoomed in.
+    const always = ["candidate", "hypothesis", "context", "figure"].includes(n.kind);
+    n.g = mk("g", {class: "n" + (always ? "" : " minor") + (n.kind === "material" ? " lbl" : "")}, gN);
+    const r = k.r + (n.kind === "candidate" ? 0 : Math.min(5, Math.sqrt(n.degree || 0)));
+    n.r = r;
+    n.shape = (n.kind === "paper" || n.kind === "database" || n.kind === "derived" || n.kind === "static")
+      ? mk("rect", {width: 2 * r, height: 2 * r, x: -r, y: -r, rx: 2, fill: k.color}, n.g)
+      : mk("circle", {r, fill: k.color}, n.g);
+    const label = n.kind === "candidate" ? (n.rank ? n.rank + ". " : "") + n.id
+      : n.label.replace(/^context:/, "").replace(/^figure:/, "");
+    const t = mk("text", {x: r + 4, y: 4}, n.g); t.textContent = label.length > 48 ? label.slice(0, 46) + "…" : label;
+    const tt = mk("title", {}, n.g); tt.textContent = n.label;
+    n.g.addEventListener("pointerdown", ev => startDrag(ev, n));
+  });
+  function draw() {
+    edges.forEach(e => { for (const l of [e.line, e.hit]) { l.setAttribute("x1", e.s.x); l.setAttribute("y1", e.s.y);
+      l.setAttribute("x2", e.t.x); l.setAttribute("y2", e.t.y); } });
+    nodes.forEach(n => n.g.setAttribute("transform", `translate(${n.x},${n.y})`));
+  }
+  draw();
+
+  // ---- view: pan, zoom, fit ----
+  let tx = 0, ty = 0, sc = 1;
+  const apply = () => { view.setAttribute("transform", `translate(${tx},${ty}) scale(${sc})`);
+    svg.classList.toggle("zoomed", sc > 1.15);
+    gN.style.fontSize = (11.5 / Math.max(sc, .35)) + "px"; };   // labels keep their size on screen
+  function fit(list) {
+    const vis = (list || nodes).filter(n => n.g.style.display !== "none");
+    if (!vis.length) return;
+    const xs = vis.map(n => n.x), ys = vis.map(n => n.y);
+    const x0 = Math.min(...xs) - 40, x1 = Math.max(...xs) + 160, y0 = Math.min(...ys) - 40, y1 = Math.max(...ys) + 40;
+    const b = svg.getBoundingClientRect();
+    sc = Math.min(2.2, b.width / (x1 - x0), b.height / (y1 - y0));
+    tx = (b.width - (x1 - x0) * sc) / 2 - x0 * sc; ty = (b.height - (y1 - y0) * sc) / 2 - y0 * sc; apply();
+  }
+  const point = ev => { const b = svg.getBoundingClientRect(); return [(ev.clientX - b.left - tx) / sc, (ev.clientY - b.top - ty) / sc]; };
+  svg.addEventListener("wheel", ev => { ev.preventDefault(); const b = svg.getBoundingClientRect();
+    const mx = ev.clientX - b.left, my = ev.clientY - b.top; const f = Math.exp(-ev.deltaY * .0015);
+    const ns = Math.min(4, Math.max(.15, sc * f)); tx = mx - (mx - tx) * ns / sc; ty = my - (my - ty) * ns / sc; sc = ns; apply(); }, {passive: false});
+  let drag = null;
+  function startDrag(ev, n) { ev.stopPropagation(); drag = {n, moved: false, start: point(ev)}; svg.setPointerCapture(ev.pointerId); }
+  svg.addEventListener("pointerdown", ev => { if (ev.target.closest(".hit")) return;
+    drag = {pan: true, x: ev.clientX, y: ev.clientY, tx, ty, moved: false}; svg.classList.add("panning"); svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener("pointermove", ev => {
+    if (!drag) return;
+    if (drag.pan) { const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      tx = drag.tx + dx; ty = drag.ty + dy; apply(); return; }
+    const [x, y] = point(ev);
+    if (!drag.moved && Math.hypot(x - drag.start[0], y - drag.start[1]) < 3) return;
+    drag.moved = true; drag.n.x = x; drag.n.y = y; drag.n.fixed = true;
+    for (let i = 0; i < 3; i++) tick(.15); draw();
+  });
+  svg.addEventListener("pointerup", () => {
+    if (drag && !drag.moved) { if (drag.n) select({node: drag.n}); else select(null); }
+    drag = null; svg.classList.remove("panning"); });
+  document.getElementById("gfit").addEventListener("click", () => fit());
+
+  // ---- filters and search ----
+  const hidden = new Set();
+  function visibility() {
+    nodes.forEach(n => { n.hidden = [...hidden].some(g => HIDE_GROUP[g].includes(n.kind)); n.g.style.display = n.hidden ? "none" : ""; });
+    edges.forEach(e => { e.g.style.display = e.s.hidden || e.t.hidden ? "none" : ""; });
+  }
+  document.querySelectorAll("[data-hide]").forEach(cb => cb.addEventListener("change", () => {
+    cb.checked ? hidden.delete(cb.dataset.hide) : hidden.add(cb.dataset.hide); visibility(); }));
+  const search = document.getElementById("gsearch");
+  function find(q) {
+    q = q.trim().toLowerCase(); nodes.forEach(n => n.g.classList.remove("match"));
+    if (!q) return [];
+    const m = q.match(/^#?(\d+)$/);
+    if (m) { const e = edges.find(e => e.claims.includes(+m[1])); if (e) select({edge: e, claim: +m[1]}); return []; }
+    const hits = nodes.filter(n => !n.hidden && (n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)));
+    hits.forEach(n => n.g.classList.add("match")); return hits;
+  }
+  search.addEventListener("input", () => find(search.value));
+  search.addEventListener("keydown", ev => { if (ev.key === "Enter") { const h = find(search.value); if (h.length) select({node: h[0]}); } });
+
+  // ---- selection and the details panel ----
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "";
+  const link = (text, url) => { const u = safeUrl(url); if (!u) return document.createTextNode(text);
+    const a = el("a", null, text); a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
+  const fmt = v => typeof v === "boolean" ? (v ? "yes" : "no") : String(v);
+  function claimBlock(id, focus) {
+    const c = claims[id]; const box = el("div", "claim");
+    if (!c) { box.append(el("div", "meta", "claim #" + id)); return box; }
+    if (focus) box.style.background = "var(--accent-soft)";
+    const what = c.property.startsWith("relation:")
+      ? `${c.conditions.subject_as_written || c.subject} ${c.property.slice(9).replace(/_/g, " ")} ${c.conditions.to || ""}`
+      : c.property.startsWith("path:") ? (c.conditions.route ? "process route: " + c.conditions.route : "chain conclusion: " + c.subject)
+      : `${c.property.replace(/_/g, " ")} = ${fmt(c.value)} ${c.unit || ""}`;
+    box.append(el("div", "what", "#" + c.id + " " + what));
+    const conds = Object.entries(c.conditions || {}).filter(([k]) => !["to", "subject_as_written", "object_as_written", "bindings"].includes(k))
+      .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`);
+    box.append(el("div", "meta", [c.tier, c.method, ...conds.slice(0, 6)].filter(Boolean).join(" · ")));
+    if (c.snippet) box.append(el("blockquote", null, "“" + c.snippet + "”"));
+    const s = c.source || {}; const src = el("div", "meta");
+    src.append(link(s.title || s.doi || s.id || "", s.url));
+    if (s.coverage === "abstract_only") src.append(document.createTextNode(" · abstract only"));
+    box.append(src); return box;
+  }
+  function claimList(ids, focus) {
+    const frag = document.createDocumentFragment();
+    ids.forEach(i => frag.append(claimBlock(i, i === focus)));
+    return frag;
+  }
+  function neighbourButton(n) { const b = el("button", "nb", n.label); b.type = "button";
+    b.addEventListener("click", () => select({node: n, center: true})); return b; }
+  function showNode(n) {
+    panel.replaceChildren();
+    const x = el("button", "x", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", () => select(null));
+    panel.append(x, el("div", "kind", kindOf(n).name), el("h3", null, n.label));
+    const dl = el("dl");
+    const row = (k, v) => { if (v == null || v === "" || (Array.isArray(v) && !v.length)) return;
+      dl.append(el("dt", null, k)); const dd = el("dd"); typeof v === "object" && v.nodeType ? dd.append(v) : dd.textContent = Array.isArray(v) ? v.join(", ") : String(v); dl.append(dd); };
+    if (n.kind === "candidate") {
+      row("rank", n.rank || "not ranked"); row("score", n.score != null ? (+n.score).toFixed(2) : "");
+      row("coverage", n.coverage != null ? Math.round(100 * n.coverage) + "%" : ""); row("came from", n.origins);
+      row("roles", n.roles); row("literature", n.exploration);
+      if (n.mp_id) row("Materials Project", link(n.mp_id, "https://next-gen.materialsproject.org/materials/" + encodeURIComponent(n.mp_id)));
+      row("JARVIS", n.jarvis_id);
+    }
+    if (n.title || n.doi) { row("title", n.title); if (n.doi) row("DOI", link(n.doi, "https://doi.org/" + n.doi));
+      row("read", n.coverage ? n.coverage.replace(/_/g, " ") : ""); row("found by", n.found_by); }
+    if (dl.children.length) panel.append(dl);
+    const mine = adj.get(n.id).filter(e => !e.s.hidden && !e.t.hidden);
+    const groups = {};
+    mine.forEach(e => (groups[e.kind] = groups[e.kind] || []).push(e));
+    const TITLE = {evidence: "Evidence", relation: "Relations stated in papers", supports: "Chains of relations", form: "Forms", traced_to: "Traced second-hand values"};
+    for (const kind of ["relation", "supports", "form", "evidence", "traced_to"]) {
+      const list = groups[kind]; if (!list) continue;
+      const total = list.reduce((a, e) => a + e.claims.length, 0);
+      panel.append(el("h4", null, `${TITLE[kind]} (${list.length} link${list.length === 1 ? "" : "s"}${total ? ", " + total + " claim" + (total === 1 ? "" : "s") : ""})`));
+      list.forEach(e => {
+        const other = e.s === n ? e.t : e.s;
+        panel.append(neighbourButton(other));
+        if (e.label && kind !== "evidence") panel.append(el("div", "meta small muted", e.label));
+        panel.append(claimList(e.claims));
+      });
+    }
+    if (n.chains && n.chains.length) { panel.append(el("h4", null, "Conclusion of a chain")); panel.append(claimList(n.chains)); }
+    panel.hidden = false; panel.scrollTop = 0;
+  }
+  function showEdge(e, focus) {
+    panel.replaceChildren();
+    const x = el("button", "x", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", () => select(null));
+    const KN = {evidence: "evidence", relation: "relation stated in a paper", supports: "a chain rests on this", form: "form of a composition", traced_to: "second-hand value traced to its source"};
+    panel.append(x, el("div", "kind", KN[e.kind] || e.kind), el("h3", null, e.label || e.kind));
+    panel.append(neighbourButton(e.s), neighbourButton(e.t));
+    if (e.claims.length) { panel.append(el("h4", null, e.claims.length + " claim" + (e.claims.length === 1 ? "" : "s"))); panel.append(claimList(e.claims, focus)); }
+    else panel.append(el("p", "small muted", "Drawn by code from the candidate's formula; no claim behind it."));
+    panel.hidden = false;
+    if (focus) { const f = [...panel.querySelectorAll(".claim")].find(b => b.style.background); if (f) f.scrollIntoView({block: "nearest"}); }
+  }
+  // The middle of the area the details panel leaves free.
+  const freeMiddle = () => { const b = svg.getBoundingClientRect();
+    return [panel.hidden ? b.width / 2 : Math.max(b.width * .25, (b.width - panel.offsetWidth - 20) / 2), b.height / 2]; };
+  function select(s) {
+    nodes.forEach(n => n.g.classList.remove("sel", "dim", "show")); edges.forEach(e => { e.g.classList.remove("dim"); e.line.classList.remove("sel"); });
+    if (!s) { panel.hidden = true; return; }
+    const keep = new Set();
+    if (s.node) { keep.add(s.node); adj.get(s.node.id).forEach(e => { keep.add(e.s); keep.add(e.t); }); s.node.g.classList.add("sel");
+      showNode(s.node); }
+    if (s.edge) { keep.add(s.edge.s); keep.add(s.edge.t); s.edge.line.classList.add("sel"); showEdge(s.edge, s.claim); }
+    nodes.forEach(n => { if (!keep.has(n)) n.g.classList.add("dim"); else n.g.classList.add("show"); });
+    edges.forEach(e => { const on = s.edge ? e === s.edge : (e.s === s.node || e.t === s.node); if (!on) e.g.classList.add("dim"); });
+    if (s.center) { const n = s.node; const [cx, cy] = freeMiddle(); tx = cx - n.x * sc; ty = cy - n.y * sc; apply(); }
+  }
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape") select(null); });
+
+  // ---- legend ----
+  const legend = document.getElementById("glegend");
+  const present = new Set(nodes.map(n => n.kind));
+  Object.entries(KIND).forEach(([k, v]) => { if (!present.has(k)) return; const s = el("span"); const i = el("i"); i.style.background = v.color; s.append(i, document.createTextNode(v.name)); legend.append(s); });
+  [["relation", C("--accent"), "relation"], ["supports", C("--warn"), "chain support"], ["traced_to", C("--bad"), "traced"]].forEach(([k, c, name]) => {
+    if (!edges.some(e => e.kind === k)) return; const s = el("span"); const i = el("s"); i.style.borderColor = c; s.append(i, document.createTextNode(name)); legend.append(s); });
+
+  fit();
+  // ?focus=claim:12 or ?focus=<node id>: open with that claim or node selected.
+  const focus = new URLSearchParams(location.search).get("focus");
+  if (focus) {
+    const m = focus.match(/^claim:(\d+)$/);
+    if (m) { const id = +m[1]; const e = edges.find(e => e.claims.includes(id));
+      if (e) { select({edge: e, claim: id}); const [cx, cy] = freeMiddle();
+        tx = cx - (e.s.x + e.t.x) / 2 * sc; ty = cy - (e.s.y + e.t.y) / 2 * sc; apply(); }
+      else { const n = nodes.find(n => (n.chains || []).includes(id)); if (n) select({node: n, center: true}); } }
+    else if (byId.has(focus)) select({node: byId.get(focus), center: true});
+  }
+})();
+</script>

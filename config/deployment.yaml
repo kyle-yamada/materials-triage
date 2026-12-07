@@ -1,0 +1,7 @@
+# Field deployment engineer layer.
+registry_files: [registry/catalog.yaml]
+default_top_n: 8                # candidates researched per run; a request or plan edit can change it
+default_missing_policy: auto     # auto | zero | neutral | renormalize (see design note section 5)
+glossary:
+  energy_above_hull: "E_hull"
+  dielectric_constant: "k"

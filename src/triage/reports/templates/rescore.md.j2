@@ -1,0 +1,55 @@
+# Rescored after a plan edit
+**Request:** {{ request | md }}
+
+Run {{ run_id | md }}, rescored from its saved evidence. The shortlist and the evidence are the original run's: nothing was searched or read again, and candidates the original run removed are not reconsidered.
+
+## What changed
+```
+{{ diff }}
+```
+{% for n in notes %}
+- {{ n | md }}
+{% endfor %}
+
+{% if output == "pareto" and pareto %}
+**Best trade-offs (Pareto-optimal set):** coverage differs too much for one weighted score, so these are the candidates no other beats on every criterion where both have a value: {% for r in pareto if not r.dominated_by %}{{ candidates[r.id].label | md }}{% if not loop.last %}, {% endif %}{% endfor %}. The weighted ranking follows for reference.
+
+{% endif %}
+{% if ranked %}
+| Rank | Material | Score | Coverage | Unknown |
+|---|---|---|---|---|
+{% for s in ranked %}
+| {{ s.rank }} | {{ candidates[s.id].label | md }} | {{ "%.2f"|format(s.score) }} | {{ "%.0f"|format(100 * s.coverage) }}% | {% for p in s.missing + s.incomparable + s.not_comparable %}{{ p | term }}{% if not loop.last %}, {% endif %}{% else %}-{% endfor %} |
+{% endfor %}
+{% else %}
+**No ranking: nothing in the evidence meaningfully separates these candidates under the edited plan.**
+{% endif %}
+{% if unranked %}
+
+## Not ranked
+{% for s in unranked %}
+- {{ candidates[s.id].label | md }}{% if s.not_comparable %} (values measured under different conditions: {% for p in s.not_comparable %}{{ p | term }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}
+
+{% endfor %}
+{% endif %}
+{% if removed %}
+
+## Removed: evidence fails a required limit
+{% for r in removed %}
+- {{ r.id | md }}: {{ r.misses | join("; ") | md }}
+{% endfor %}
+{% endif %}
+
+## Values used
+{% for s in ranking %}
+- **{{ candidates[s.id].label | md }}:** {% for p, cell in matrix[s.id].items() %}{{ p | term }} {{ cell | cell | md }}{% for i in cell.claim_ids %} [#{{ i }}]{% endfor %}{% if not loop.last %}; {% endif %}{% endfor %}
+
+{% endfor %}
+
+## Stated limits
+{% for s in ranking %}
+- {{ s.id | md }}: {% for name, result in checks[s.id].items() %}{{ name | md }} — {{ result }}{% if not loop.last %}; {% endif %}{% else %}none{% endfor %}
+
+{% endfor %}
+
+*A triage aid for choosing what to test, not a scientific claim. Claim numbers refer to the original run's audit view.*

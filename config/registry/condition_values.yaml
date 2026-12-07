@@ -1,0 +1,58 @@
+# How papers write condition values (src/triage/graph/conditions.py). Assigned without expert
+# review; an administrator should check it before real use.
+#
+# same: per condition key, spellings that name the same thing; the first is kept. Case, spaces
+# and hyphens are ignored already ("Atomic-Layer Deposition" = "atomic layer deposition").
+# List only true equivalents: "thermal ALD", "PEALD" and "ALD" stay apart, as do "sputtering"
+# and "magnetron sputtering". "CV" is left out: it means capacitance-voltage in dielectrics and
+# cyclic voltammetry in batteries.
+same:
+  deposition_method:
+    - [ALD, atomic layer deposition]
+    - [PEALD, plasma-enhanced ALD, plasma enhanced atomic layer deposition, plasma-enhanced atomic layer deposition]
+    - [PLD, pulsed laser deposition, pulsed-laser deposition]
+    - [CVD, chemical vapor deposition, chemical vapour deposition]
+    - [MOCVD, metal-organic chemical vapor deposition, metalorganic chemical vapor deposition, metal organic chemical vapour deposition]
+    - [PECVD, plasma-enhanced CVD, plasma enhanced chemical vapor deposition]
+    - [MBE, molecular beam epitaxy, molecular-beam epitaxy]
+    - [sol-gel, sol gel, sol-gel method, sol-gel process]
+    - [spin coating, spin-coating, spin coated, spin-coated]
+    - [e-beam evaporation, electron beam evaporation, electron-beam evaporation, EBE]
+  measurement_method:
+    - [laser flash, laser flash analysis, laser flash method, LFA]
+    - [3-omega, 3ω, 3 omega, three omega, 3ω method, 3-omega method]
+    - [TDTR, time-domain thermoreflectance, time domain thermoreflectance]
+    - [FDTR, frequency-domain thermoreflectance, frequency domain thermoreflectance]
+    - [C-V, capacitance-voltage, capacitance voltage]
+    - [I-V, current-voltage, current voltage]
+    - [TDDB, time-dependent dielectric breakdown, time dependent dielectric breakdown]
+    - [TZDB, time-zero dielectric breakdown]
+    - [UV-Vis, UV-vis spectroscopy, UV-visible spectroscopy, UV-vis absorption, UV-visible absorption spectroscopy]
+    - [spectroscopic ellipsometry, SE]
+    - [EIS, impedance spectroscopy, electrochemical impedance spectroscopy]
+  gap_type:
+    - [optical, optical gap, optical band gap]
+    - [direct, direct gap, direct band gap]
+    - [indirect, indirect gap, indirect band gap]
+  direction:
+    - [in-plane, in plane]
+    - [cross-plane, cross plane, out-of-plane, out of plane]
+
+# narrower: per condition key, a general value and the more specific ones that meet a request for
+# it. One way only: a request for ALD is met by thermal ALD or PEALD; a request for PEALD is not
+# met by a paper that says only ALD. Spellings above apply to both sides.
+narrower:
+  deposition_method:
+    ALD: [thermal ALD, PEALD, spatial ALD, ozone-based ALD]
+    CVD: [MOCVD, PECVD, LPCVD]
+    sputtering: [magnetron sputtering, RF sputtering, RF magnetron sputtering, DC sputtering, reactive sputtering]
+
+# Words that say a value comes from a film or from a bulk sample. A value whose form nothing
+# states may be ranked with either.
+sample_forms:
+  film: [film, films, thin film, thin films, coating, coatings, layer, layers, nanolayer,
+         epitaxial, capacitor, capacitors, MIM, MIS, MOS, gate stack, gate dielectric]
+  bulk: [bulk, single crystal, single crystals, crystal, crystals, ceramic, ceramics, pellet,
+         pellets, sintered, sintering, polycrystalline, hot pressed, hot pressing, spark plasma,
+         solid state, solid-state reaction, czochralski, float zone, flux grown, arc melted,
+         ingot]

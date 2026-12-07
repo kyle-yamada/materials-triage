@@ -1,0 +1,329 @@
+# Technical / audit view
+
+**Request:** {{ request | md }}
+
+## Screening decision
+{{ screening.decision }}: {{ screening.reason | md }}
+
+## Plan
+Mode: {{ plan.candidate_mode }}; material class: {{ plan.scope.material_class }}; top {{ plan.top_n }}
+
+**Anchors:** properties{% for k, v in plan.anchors.stated().items() %}; {{ k | md }}: {{ v | md }}{% endfor %}
+
+**Literature search context:** {{ plan.search_context | md }}
+
+**Scope as read:** {{ plan.scope.description | md }}
+
+{% for k, v in plan.scope.model_dump().items() if v and k not in ["description", "material_class"] %}
+- {{ k | md }}: {{ v | md }}
+{% endfor %}
+
+**Suggested by the model (no values attached):** {% for m in plan.suggested_materials %}{{ m.name | md }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}
+
+**Named in the request:** {% for m in plan.given_materials %}{{ m.name | md }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}
+
+**Ad hoc properties (drafted for this run, not in the catalog):**
+{% for e in adhoc %}
+- {{ e.name | md }} [{{ e.unit | md }}]: {{ e.definition | md }} (kind proposed by the planner: {{ e.kind | md }})
+{% else %}
+- none
+{% endfor %}
+
+| Property | Kind | Limit / direction | Weight |
+|---|---|---|---|
+{% for c in plan.criteria %}
+| {{ c.property | term }} | {{ c.kind }} | {% if c.kind == "hard" %}{{ c.op }} {{ c.value }}{% else %}{{ c.direction or "report only" }}{% endif %} | {{ c.weight if c.weight is not none else "-" }} |
+{% endfor %}
+
+**Assumptions**
+{% for a in plan.assumptions %}
+- {{ a | md }}
+{% endfor %}
+
+**Plan notes**
+{% for a in plan.sorting_notes + (plan.unsupported) %}
+- {{ a | md }}
+{% else %}
+- none
+{% endfor %}
+
+Score tiers: {{ score_tiers | join(", ") }}; missing-cell policy: {{ missing_policy }}
+
+## Database query
+{% if screen %}
+Source: {{ screen.source | md }}
+{% for s in screen.get("snapshots", []) %}
+
+Also screened: {{ s | md }}
+{% endfor %}
+
+{% for q in screen.queries %}
+- {% for k, v in q.items() %}{{ k | md }}={{ v | md }}; {% endfor %}
+
+{% endfor %}
+{% else %}
+No database screen was run.
+{% endif %}
+{% if misses %}
+
+## Closest misses
+{% for m in misses %}
+- {{ m | md }}
+{% endfor %}
+{% endif %}
+
+## Stated limits against the evidence
+{% for cid, results in checks.items() if results %}
+- {{ cid | md }}: {% for name, result in results.items() %}{% set prop = name.split(" ")[0] %}{{ name | md }} — {{ result }}{% if result != "unknown" and cid in matrix and prop in matrix[cid] %}{{ matrix[cid][prop] | cites }}{% endif %}; {% endfor %}
+
+{% else %}
+- no stated thresholds to check
+{% endfor %}
+
+## Removed: evidence fails a required limit
+{% for x in failed %}
+- {{ x.id | md }}: {% for m in x.misses %}{{ m | md }}{% if not loop.last %}; {% endif %}{% endfor %}
+
+{% else %}
+- none
+{% endfor %}
+{% if db_failed %}
+
+## Screened out: database values fail a required limit
+{{ db_failed }} screened material{{ "s" if db_failed != 1 else "" }} in all (full list in cuts.jsonl). The closest:
+{% for cid, misses in db_failed_examples %}
+- {{ cid | md }}: {% for m in misses %}{{ m | md }}{% if not loop.last %}; {% endif %}{% endfor %}
+
+{% endfor %}
+{% endif %}
+
+## Not ranked: no property values found
+{% for i in unsupported %}
+- {{ i | md }} ({{ candidates[i].origins | join(", ") }}){% if candidates[i].roles %}; landscape labels: {{ candidates[i].roles | join(", ") }}{% endif %}: no evidence found
+{% else %}
+- none
+{% endfor %}
+{% if apart %}
+
+## Not ranked: conditions differ
+These values depend on how they were measured, and the sources do not share the conditions needed to compare them with the values that were ranked.
+{% for prop, rows, within, n in apart %}
+
+**{{ prop | term }}**{% if within %}: the ranking used {{ n }} candidates' {{ within | md }}; these were left out of it{% else %}: no candidate is ranked on it{% endif %}
+
+{% for cid, cell in rows %}
+- {{ candidates[cid].label | md }}: {% for i in cell.claim_ids %}{{ claim_by_id[i].value | fmt }} {{ claim_by_id[i].unit | md }}{% for k, v in claim_by_id[i].conditions.items() if k != "material_as_written" %}; {{ k | md }}: {{ v | md }}{% else %} (no conditions stated){% endfor %} [#{{ i }}]{% if not loop.last %}, {% endif %}{% endfor %}
+
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if not_combined %}
+
+## Values not combined or not used
+{% for cid, prop, cell, ids in not_combined %}
+- {{ cid | md }}, {{ prop | term }}{% if cell.status == "ok" %} (value used: {{ cell | cell | md }}){% endif %}:
+{% for i in ids %}
+  - {{ claim_by_id[i].value | fmt }} {{ claim_by_id[i].unit | md }}{% for k, v in claim_by_id[i].conditions.items() %}; {{ k | md }}: {{ v | md }}{% endfor %} [#{{ i }}]
+{% endfor %}
+{% endfor %}
+{% endif %}
+
+## Evidence matrix
+{% for s in ranking %}
+### {% if s.rank %}{{ s.rank }}. {% else %}Unranked: {% endif %}{{ s.id | md }}
+Source: {{ candidates[s.id].origins | join(", ") }}{% if candidates[s.id].roles %}; {{ candidates[s.id].roles | join(", ") }}{% endif %}{% if candidates[s.id].exploration %}; {{ candidates[s.id].exploration | md }}{% endif %}{% if s.missing %}. Missing: {% for p in s.missing %}{{ p | term }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if s.excluded_by_tier %}. Not counted (tier): {% for p in s.excluded_by_tier %}{{ p | term }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}
+
+Why: {{ rationales[s.id] | rationale }}
+
+{% for prop, c in matrix[s.id].items() %}
+- {{ prop | term }}: {{ c | cell | md }}{% if c.claim_ids %} [claims {{ c.claim_ids | join(", ") }}]{% endif %}
+
+{% for n in c.notes %}
+  - {{ n | md }}
+{% endfor %}
+{% if prop in s.not_comparable %}
+  - not used to rank: {% if groups.get(prop) %}the ranking used {{ groups[prop] | md }}, and this value is not one of them{% else %}no other candidate's value shares a basis with it{% endif %} (its bases: {{ c.bases | join("; ") | md or "none" }})
+{% endif %}
+{% if prop in s.substituted %}
+  - ranked on its database value instead [claims {{ s.substituted[prop] | join(", ") }}], to compare like with like ({{ s.ranked_within[prop] | md }})
+{% endif %}
+{% endfor %}
+{% endfor %}
+
+## Literature landscape
+{% if screen_missed %}
+
+**Quoted in the literature but missed by the database screen.** Each may show that the query was narrower than the field: a material the databases do not hold, or one cut on a computed value that measurements may contradict.
+{% for m in screen_missed %}
+- {{ m.name | md }}: {{ m.why | md }}{% if not m.added %} (not added){% endif %}
+
+{% endfor %}
+{% endif %}
+{% if landscape %}
+
+From {{ landscape.limits.reviews }} reviews ({{ landscape.limits.reviews_abstract_only }} abstract only) and {{ landscape.limits.frontier }} recent papers ({{ landscape.limits.frontier_abstract_only }} abstract only). Context searched: {{ landscape.context | md }}
+{% if not landscape.labels_used %}
+
+**Mentions to review, not conclusions.** The labels in brackets are unverified model judgments, kept for checking; none is used. A candidate tagged "mentioned" was added only because it was quoted here, which says nothing about its merit.
+{% for m in landscape.mentions %}
+- {{ m.name | md }}
+{% for q in m.quotes %}
+  - "{{ q.quote | md }}"{% if q.setting %} (setting: {{ q.setting | md }}){% endif %} [claims {{ q.claims | join(", ") }}; {{ q.doi | md }}; suggested: {{ q.suggested | join(", ") | md }}]
+{% endfor %}
+{% else %}
+- none
+{% endfor %}
+{% else %}
+
+A label is listed only when a second model check agreed that the quoted passage supports it for this question. That check can also be wrong. Labels are never scored.
+{% endif %}
+
+{% for section in landscape.sections %}
+**{{ section.title | md }}**
+{% for i in section["items"] %}
+- {{ i.name | md }}{% if i.settings %} (setting: {{ i.settings | join("; ") | md }}){% endif %}{% if i.reason %}: {{ i.reason | md }}{% endif %}{% if i.replaced_by %} (replaced by {{ i.replaced_by | md }}){% endif %} [claims {{ i.claims | join(", ") }}; {% for d in i.dois %}{{ d | md }}{% if not loop.last %}, {% endif %}{% endfor %}]
+{% endfor %}
+
+{% else %}
+{% if landscape.labels_used %}
+No confirmed finding about roles, and no figure of merit.
+
+{% endif %}
+{% endfor %}
+**Labels not confirmed by the second check (not used):**
+{% for r in landscape.rejected %}
+- {{ r.name | md }} as {{ r.role | md }}: {{ r.check | md }}{% if r.setting %}; setting: {{ r.setting | md }}{% endif %}{% if r.check_reason %}; {{ r.check_reason | md }}{% endif %} [claim {{ r.claim_id }}; {{ r.doi | md }}]
+{% else %}
+- none
+{% endfor %}
+
+**Important reviews not read in full:**
+{% for r in landscape.not_read_in_full %}
+- {{ r.title | md }} ({{ r.year }}, cited {{ r.cited_by }} times; {{ r.doi | md }}): {{ r.status | md }}
+{% else %}
+- none
+{% endfor %}
+
+Read for the landscape:
+{% for r in landscape.read %}
+- {{ r.kind | md }}, {{ r.coverage | md }}: {{ r.title | md }} ({{ r.doi | md }})
+{% endfor %}
+{% else %}
+No landscape was built for this run.
+{% endif %}
+
+## Claims and sources
+{% for c in claims %}
+- **#{{ c.id }}** {{ c.subject | md }} {{ c.property | term }} = {{ c.value | fmt }} {{ c.unit | md }} ({{ c.tier }}, {{ c.method | md }}) from {{ c.source_id | md }}{% if sources[c.source_id].coverage %} [{{ sources[c.source_id].coverage | md }}{% if sources[c.source_id].text_url %}, read from {{ sources[c.source_id].text_url | md }}{% endif %}]{% endif %}
+
+{% if c.snippet %}
+  - "{{ c.snippet | md }}"
+{% endif %}
+{% if c.conditions %}
+  - conditions: {% for k, v in c.conditions.items() %}{{ k | md }}={{ v | md }}; {% endfor %}
+
+{% endif %}
+{% endfor %}
+
+{% if chains %}
+## Chains of relations (path queries)
+Every hop is a verified claim with its own quote. The conclusion is stored as an inferred-tier claim with the path as its provenance, and is never scored.
+
+{% for ch in chains %}
+### {{ ch.claim.subject | md }}{% if ch.route %}: process route {{ ch.route | md }}{% endif %} [#{{ ch.claim.id }}]
+Query: {{ ch.claim.conditions.get("query", "") | md }}.{% if ch.claim.conditions.get("route_conditions") %} Stated in the relation: {{ ch.claim.conditions["route_conditions"] | md }}.{% endif %} Bindings: {{ ch.claim.conditions.get("bindings", "") | md }}.{% if ch.claim.conditions.get("requirement") %} Requirement: {{ ch.claim.conditions["requirement"] | md }}.{% endif %}{% if ch.claim.conditions.get("caveat") %} Caveat: {{ ch.claim.conditions["caveat"] | md }}.{% endif %}{% if ch.mentions is not none %} {% if ch.mentions <= unexplored_max %}**Possibly new:** {{ ch.mentions }} indexed works name it; papers may write it another way, so check by hand.{% else %}Already studied: {{ ch.mentions }} indexed works name it.{% endif %}{% endif %}
+
+{% for h in ch.hops %}
+{{ loop.index }}. [#{{ h.id }}] {{ h.subject | md }} — {{ h.property | md }}{% if h.conditions.get("to") %} → {{ h.conditions["to"] | md }}{% else %} = {{ h.value | fmt }} {{ h.unit | md }}{% endif %} ({{ h.tier }}{% if h.conditions.get("from_run") %}; from run {{ h.conditions["from_run"] | md }}{% endif %}). Source: {{ (ch.sources[h.source_id].doi or h.source_id) | md }}
+   > {{ h.snippet | md }}
+{% endfor %}
+{% endfor %}
+
+{% endif %}
+{% if traced %}
+## Second-hand values traced to primary papers
+{% for second, first in traced %}
+- #{{ second.id }} ({{ second.subject | md }}, {{ second.property | term }} {{ second.value | fmt }}, quoted in {{ second.source_id | md }}) → #{{ first.id }} ({{ first.value | fmt }}, first-hand in {{ first.source_id | md }})
+{% endfor %}
+
+{% endif %}
+{% if analyses %}
+## Analyses
+Registered tools and sandboxed analysis code. Each result records its tool and version (or script), its inputs and the library versions.
+{% for a in analyses %}
+- #{{ a.id }} {{ a.subject | md }}: {{ a.property | md }} = {{ a.value | fmt }} {{ a.unit | md }} ({{ a.tier }}; {{ a.method | md }}{% for k, v in a.conditions.items() %}; {{ k | md }}: {{ v | md }}{% endfor %})
+{% endfor %}
+
+{% endif %}
+{% if imported_count %}
+## Evidence reused from earlier runs
+{{ imported_count }} verified claims came from the site's evidence graph; each is marked with the run that found it (from_run) in the claims above.
+
+{% endif %}
+{% if output == "pareto" %}
+## Weighted ranking (not shown in the PI summary)
+The PI summary shows the Pareto-optimal set because coverage differs by more than the configured spread.
+{% for r in pareto if r.dominated_by %}
+- {{ candidates[r.id].label | md }} is beaten on every shared criterion by {{ r.dominated_by | join(", ") | md }}
+{% endfor %}
+{% for s in ranked %}
+- {{ s.rank }}. {{ s.id | md }}: score {{ "%.2f"|format(s.score) }}, coverage {{ "%.0f"|format(100 * s.coverage) }}%
+{% endfor %}
+
+{% endif %}
+## Related evidence, not applied (form not stated or different)
+{% for bucket, group in related.items() %}
+{% for c in group %}
+- {{ bucket | md }} #{{ c.id }}: {{ c.property | term }} = {{ c.value | fmt }} {{ c.unit | md }} from {{ c.source_id | md }}: "{{ c.snippet | md }}"
+{% endfor %}
+{% else %}
+- none
+{% endfor %}
+
+## Caveats
+{% for c in caveats %}
+- {{ c | md }}
+{% else %}
+- none
+{% endfor %}
+
+## Searched and not found
+{% for a in attempts %}
+- {{ a.subject | md }} / {{ a.property | term }}: {{ a.note | md }}
+{% else %}
+- none
+{% endfor %}
+
+## Dropped claims
+{% for d in dropped %}
+- {{ d.source_id | md }}: {{ d.reason | md }}
+{% else %}
+- none
+{% endfor %}
+
+## Candidate pool and cuts
+{{ pool_size }} database entries returned. {{ total_cuts }} cuts in total; the full list is in cuts.jsonl.
+
+{% for reason, n in cut_counts.items() %}
+- {{ n }}: {{ reason | md }}
+{% endfor %}
+
+Judgment cuts, and a sample of the rest:
+{% for c in cuts %}
+- {{ c.id | md }}{% if c.mp_id %} ({{ c.mp_id | md }}){% endif %}: {{ c.reason | md }}
+{% endfor %}
+
+## Notes on coverage
+{% for n in run_notes %}
+- {{ n | md }}
+{% else %}
+- none
+{% endfor %}
+
+## Cost and tool calls
+{% for role, u in usage.items() %}
+- {{ role }} ({{ u.model | md }}): {{ u.calls }} calls ({{ u.cached }} cached), {{ u.input_tokens }} input and {{ u.output_tokens }} output tokens
+{% endfor %}
+- network: {% for k, v in net_summary.items() %}{{ k | md }}: {{ v }}; {% endfor %}
+
+Full request log: network.jsonl in the run folder.

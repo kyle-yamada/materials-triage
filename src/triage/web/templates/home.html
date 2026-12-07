@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block thread %}
+<div class="hero">
+  <div class="mark">M</div>
+  <h1>What material are you looking for?</h1>
+  <p class="muted">Describe the properties, limits and use. I'll draft a search plan for you to check first.
+  Nothing is searched until you confirm it.</p>
+  <div class="examples">
+    <button type="button" data-q="Cobalt-free cathode materials for lithium-ion batteries with an average voltage above 3.5 V vs Li/Li+ and a small volume change on delithiation.">
+      <b>Database screen</b>Cobalt-free Li-ion cathodes</button>
+    <button type="button" data-q="What replaced SiO2 as the gate dielectric, why were alternatives dropped, and what's at the frontier?">
+      <b>Literature search</b>What replaced SiO2 as gate dielectric?</button>
+    <button type="button" data-q="Something like HfO2 for thin-film dielectrics, but with a larger band gap.">
+      <b>Databases and literature</b>Like HfO2, with a larger band gap</button>
+    <button type="button" data-q="High-k oxide phases that can be stabilized by doping and deposited by ALD below 300 C.">
+      <b>Chain relations</b>High-k phases stabilized by doping</button>
+  </div>
+</div>
+{% endblock %}
+{% block composer %}
+<template id="pending-template">
+  <div class="msg agent"><div class="avatar">M</div><div class="body">
+    <div class="who">Materials Triage</div>
+    <div class="muted small">Checking the request and drafting a plan. This can take a minute.</div>
+    <div class="typing"><i></i><i></i><i></i></div></div></div>
+</template>
+<div class="composer"><div class="col">
+  <form class="composer" method="post" action="/runs">
+    <div class="box">
+      <textarea name="text" rows="1" required minlength="5" maxlength="4000" autofocus
+        placeholder="Describe the material you need…"></textarea>
+      <button class="send" aria-label="Draft plan" title="Draft plan">➤</button>
+    </div>
+  </form>
+  <div class="hint">Uses public databases and open-access papers only. Enter to send, Shift+Enter for a new line.</div>
+</div></div>
+{% endblock %}
+{% block script %}
+document.querySelectorAll(".examples button").forEach(b => b.addEventListener("click", () => {
+  const ta = document.querySelector("form.composer textarea");
+  ta.value = b.dataset.q; ta.dispatchEvent(new Event("input")); ta.focus();
+}));
+{% endblock %}

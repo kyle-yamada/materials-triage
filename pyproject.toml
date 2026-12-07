@@ -1,0 +1,30 @@
+[project]
+name = "materials-triage"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "pydantic>=2.7",
+  "pyyaml",
+  "httpx",
+  "anthropic",
+  "pymatgen",
+  "rank-bm25",
+  "pypdf",
+  "jinja2",
+  "fastapi",
+  "uvicorn",
+  "python-multipart",
+  "markdown-it-py",
+  "networkx>=3",
+]
+[project.scripts]
+triage = "triage.cli:main"
+[dependency-groups]
+dev = ["pytest"]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+[tool.hatch.build.targets.wheel]
+packages = ["src/triage"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]

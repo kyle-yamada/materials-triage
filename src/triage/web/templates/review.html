@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Review the plan · Materials Triage{% endblock %}
+{% block thread %}
+{% include "_request.html" %}
+<div class="msg agent"><div class="avatar">M</div><div class="body">
+  <div class="who">Materials Triage</div>
+  <p>Here's how I read your request. Review the plan, adjust the number of candidates or the weights if you like, then confirm and I'll start searching.</p>
+  {% if plan.clarifying_question %}
+  <div class="note"><strong>A question first:</strong> {{ plan.clarifying_question }}
+    <div class="small muted">You can send a more specific request, or run this plan on its assumptions.</div></div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Review the plan</h2>
+    <p>{{ plan.scope.description }}</p>
+    <div class="chips">
+      <span class="chip">{{ plan.candidate_mode.replace("_", " ") }}</span>
+      {% if plan.candidate_mode == "given" %}<span class="chip">{{ plan.given_materials|length }} named materials</span>{% endif %}
+      {% for k, v in plan.anchors.stated().items() %}<span class="chip">{{ k.replace("_", " ") }}: {{ v }}</span>{% endfor %}
+    </div>
+
+    <form method="post" action="/runs/{{ run_id }}/confirm" data-busy="Starting…">
+      {% if plan.candidate_mode != "given" %}
+      <label class="count">Research up to
+        <input type="number" name="top_n" min="1" max="{{ max_candidates }}" step="1" value="{{ plan.top_n }}"
+               aria-label="number of candidates"> candidates
+        <span class="small muted">(1–{{ max_candidates }}; more candidates means a longer, costlier run)</span></label>
+      {% endif %}
+      <h2>Criteria</h2>
+      <div class="tbl"><table>
+        <tr><th>Property</th><th>Kind</th><th>Limit or direction</th><th>Weight</th></tr>
+        {% for c in plan.criteria %}<tr>
+          <td>{{ c.property.replace("_", " ") }}</td><td>{{ c.kind }}</td>
+          <td>{% if c.kind == "hard" %}{{ c.op }} {{ c.value }} {{ c.unit }}{% else %}{{ c.direction or "report only" }}{% if c.op %} ({{ "required" if c.required else "target" }} {{ c.op }} {{ c.value }}){% endif %}{% endif %}</td>
+          <td>{% if c.kind == "soft" %}<input type="number" step="0.01" min="0" max="100" name="weight_{{ loop.index0 }}" value="{{ c.weight }}" aria-label="weight for {{ c.property }}">{% else %}<span class="muted">filter</span>{% endif %}</td>
+        </tr>{% endfor %}
+      </table></div>
+
+      <details open><summary>Assumptions</summary>
+        <ul>{% for a in plan.assumptions %}<li>{{ a }}</li>{% else %}<li class="muted">None stated.</li>{% endfor %}</ul>
+      </details>
+      {% if plan.sorting_notes or plan.unsupported %}
+      <details open><summary>Changed or not covered</summary>
+        <ul>{% for a in plan.sorting_notes + plan.unsupported %}<li>{{ a }}</li>{% endfor %}</ul>
+      </details>{% endif %}
+      <details><summary>Scope details</summary>
+        <ul>{% for k, v in plan.scope.model_dump().items() if v and k != "description" %}<li>{{ k.replace("_", " ") }}: {{ v }}</li>{% endfor %}</ul>
+        <p class="small muted">Literature search context (your own words): {{ plan.search_context or "none; properties only" }}</p>
+      </details>
+      {% if plan.given_materials or plan.suggested_materials %}
+      <details open><summary>Materials</summary>
+        {% if plan.given_materials %}<p>Named: {% for m in plan.given_materials %}<span class="chip">{{ m.name }}</span> {% endfor %}</p>{% endif %}
+        {% if plan.suggested_materials %}<p>Suggested by the model (no values attached):</p>
+        <div class="chips">{% for m in plan.suggested_materials %}<span class="chip">{{ m.name }}</span>{% endfor %}</div>{% endif %}
+      </details>{% endif %}
+      {% if plan.adhoc_properties %}
+      <details><summary>New properties drafted for this run</summary>
+        <ul>{% for a in plan.adhoc_properties %}<li><strong>{{ a.name }}</strong> [{{ a.unit }}]: {{ a.definition }}</li>{% endfor %}</ul>
+      </details>{% endif %}
+
+      <div class="actions">
+        <button type="submit" class="btn primary">Confirm and run</button>
+        <span class="small muted">Or describe a change below.</span>
+      </div>
+    </form>
+  </div>
+</div></div>
+{% endblock %}
+{% block composer %}{% include "_edit_composer.html" %}{% endblock %}

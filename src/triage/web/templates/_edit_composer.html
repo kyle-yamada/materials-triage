@@ -1,0 +1,16 @@
+<template id="pending-template">
+  <div class="msg agent"><div class="avatar">M</div><div class="body">
+    <div class="who">Materials Triage</div>
+    <div class="muted small">Working out the change to the plan…</div>
+    <div class="typing"><i></i><i></i><i></i></div></div></div>
+</template>
+<div class="composer"><div class="col">
+  <form class="composer" method="post" action="/runs/{{ run_id }}/edit">
+    <div class="box">
+      <textarea name="instruction" rows="1" required minlength="3" maxlength="1000"
+        placeholder="Edit the plan in plain language, e.g. research 12 candidates, or rank on band gap more than stability"></textarea>
+      <button class="send" aria-label="Show the change" title="Show the change">➤</button>
+    </div>
+  </form>
+  <div class="hint">Edit the plan in plain language. You'll see the change before anything is applied.</div>
+</div></div>

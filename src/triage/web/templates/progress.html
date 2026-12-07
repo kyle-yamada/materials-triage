@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Working · Materials Triage{% endblock %}
+{% block thread %}
+{% include "_request.html" %}
+<div class="msg agent"><div class="avatar">M</div><div class="body">
+  <div class="who">Materials Triage</div>
+  {% if status.state == "failed" %}
+  <div class="note bad"><strong>The run stopped.</strong> {{ status.message }}</div>
+  {% else %}
+  <p>Working on it. This usually takes several minutes; you can leave this page and come back.</p>
+  <form method="post" action="/runs/{{ run_id }}/stop" class="actions" id="stop-form"
+        onsubmit="return confirm('Stop this run? What has been gathered so far is kept, but nothing is scored or ranked.')">
+    {% if stopping %}<span class="small muted">Stopping after the current step…</span>
+    {% else %}<button type="submit" class="btn">■ Stop</button>
+    <span class="small muted">Stops within a few seconds; calls already sent are still billed.</span>{% endif %}
+  </form>
+  <div class="card">
+    <ul class="steps" id="steps">
+      {% for key, label in [("queued", "Starting"), ("landscape", "Reading the literature landscape"),
+                            ("db_screen", "Screening materials databases"),
+                            ("literature", "Reading papers for each candidate"),
+                            ("relations", "Following chains of relations"),
+                            ("analysis", "Running analyses"), ("scoring", "Checking evidence and scoring"),
+                            ("report", "Writing the report")] %}
+      <li class="todo" data-step="{{ key }}"><span class="ic"></span>
+        <span><span class="label">{{ label }}</span><span class="detail"></span></span></li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div></div>
+{% endblock %}
+{% block script %}
+{% if status.state != "failed" %}
+const order = [...document.querySelectorAll("#steps li")].map(li => li.dataset.step);
+const alias = {screening: "queued", planning: "queued", awaiting_review: "queued"};
+function show(state, message) {
+  const key = order.includes(state) ? state : alias[state];
+  if (!key) return;
+  const at = order.indexOf(key);
+  document.querySelectorAll("#steps li").forEach((li, i) => {
+    li.className = i < at ? "done" : i === at ? "now" : "todo";
+    if (i === at && message) li.querySelector(".detail").textContent = message;
+  });
+}
+show({{ status.state|tojson }}, {{ (status.message or "")|tojson }});
+const es = new EventSource({{ ("/runs/" ~ run_id ~ "/events")|tojson }});
+es.onmessage = e => { const d = JSON.parse(e.data); show(d.state, d.message); };
+es.addEventListener("end", () => { es.close(); location.reload(); });
+{% endif %}
+{% endblock %}

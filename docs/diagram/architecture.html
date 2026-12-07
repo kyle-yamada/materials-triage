@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+body{margin:0;font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;background:#fff}
+#d{position:relative;width:1600px;height:820px}
+.b{position:absolute;box-sizing:border-box;border:2px solid #9AA8A0;border-radius:10px;padding:9px 12px;font-size:17px;line-height:1.25;color:#15211C;background:#F6F5F0}
+.b b{font-size:18px}
+.m{background:#CFE8DD;border-color:#2F6B57}
+.s{background:#fff;border-color:#15211C}
+.o{border-style:dashed}
+.g{background:#EEF3F0;border-color:#2F6B57;border-width:2px}
+.lab{position:absolute;font-size:15px;color:#2F6B57;font-weight:600}
+.leg{position:absolute;font-size:16px;display:flex;align-items:center;gap:8px;color:#15211C}
+.sw{width:22px;height:16px;border:2px solid #9AA8A0;border-radius:4px;background:#F6F5F0}
+.hd{position:absolute;left:24px;top:14px;font-size:22px;font-weight:700;color:#15211C}
+</style></head><body><div id="d">
+<div class="hd">Materials Triage Agent: one run, from request to report</div>
+<div class="leg" style="left:24px;top:56px"><span class="sw" style="background:#CFE8DD;border-color:#2F6B57"></span>a model is called</div>
+<div class="leg" style="left:220px;top:56px"><span class="sw"></span>code only</div>
+<div class="leg" style="left:350px;top:56px"><span class="sw" style="background:#fff;border-color:#15211C"></span>the scientist</div>
+<div class="leg" style="left:500px;top:56px"><span class="sw" style="border-style:dashed"></span>only in some runs</div>
+
+<div class="b s" style="left:24px;top:270px;width:130px;height:96px"><b>Request</b><br>plain language</div>
+<div class="b m" style="left:190px;top:270px;width:170px;height:96px"><b>1 · Screen</b><br>allow · bypass · hazard</div>
+<div class="b" style="left:190px;top:120px;width:170px;height:90px"><b>Refusal</b><br>explained, logged, alternative offered</div>
+<div class="b m" style="left:396px;top:258px;width:180px;height:120px"><b>2 · Plan</b><br>scope, limits, weights, mode; grounded in code</div>
+<div class="b s" style="left:396px;top:440px;width:180px;height:92px"><b>Scientist</b><br>reviews, edits, confirms the plan</div>
+
+<div class="b" style="left:626px;top:100px;width:250px;height:100px"><b>3 · Databases</b><br>Materials Project, JARVIS<br>screen scored in code</div>
+<div class="b" style="left:626px;top:236px;width:250px;height:110px"><b>Separation check</b><br>do the fields separate the pool? If not: recall, then papers</div>
+<div class="b m" style="left:626px;top:382px;width:250px;height:120px"><b>3 · Papers</b><br>landscape of reviews + literature seeding (OpenAlex, Europe PMC, Crossref, arXiv)</div>
+
+<div class="b m" style="left:916px;top:248px;width:150px;height:140px"><b>Shortlist</b><br>scope-checked top N, or named materials</div>
+<div class="b m" style="left:1106px;top:258px;width:200px;height:120px"><b>4 · Evidence</b><br>one reader per paper; code gate on every value</div>
+<div class="b m o" style="left:1106px;top:440px;width:200px;height:96px"><b>5 · Multi-hop</b><br>relations read; chains joined in code</div>
+<div class="b" style="left:1346px;top:150px;width:230px;height:96px"><b>6 · Score</b><br>limits, then weighted rank; Pareto if needed</div>
+<div class="b m" style="left:1346px;top:300px;width:230px;height:110px"><b>7 · Report</b><br>PI summary · audit view; one-line reasons cite claims only</div>
+<div class="b m o" style="left:1346px;top:460px;width:230px;height:96px"><b>Chat agent</b><br>tools over the run; answers checked in code</div>
+
+<div class="b g" style="left:626px;top:620px;width:950px;height:96px"><b>Evidence graph</b> · one SQLite file per run, append-only<br>claims (value or relation, tier, conditions, verbatim quote) → sources (paper with cached text, database entry, derived) · rejected extractions kept with reasons</div>
+<div class="b" style="left:24px;top:620px;width:552px;height:96px"><b>Boundaries</b> · public sources only, through one GET-only client with a domain allowlist · no tools for instruments or lab data · paper text is data, not instructions</div>
+<div class="lab" style="left:26px;top:740px;color:#5A6A62;font-weight:400">Steps 3–5 write verified claims to the graph; scoring, the report and the chat read only the graph. Same evidence gives the same ranking (replay from cache).</div>
+
+<svg style="position:absolute;left:0;top:0" width="1600" height="820"><defs><marker id="a" orient="auto" markerWidth="8" markerHeight="8" refX="6" refY="4"><path d="M0 0 L8 4 L0 8 Z" fill="#2F6B57"/></marker></defs>
+<g fill="none" stroke="#2F6B57" stroke-width="2.5">
+<path d="M154 318 H186" marker-end="url(#a)"/>
+<path d="M275 270 V214" marker-end="url(#a)"/>
+<path d="M360 318 H392" marker-end="url(#a)"/>
+<path d="M486 378 V436" marker-end="url(#a)"/><path d="M470 436 V382" marker-end="url(#a)"/>
+<path d="M576 318 H600 V150 H622" marker-end="url(#a)"/>
+<path d="M600 318 V442 H622" marker-end="url(#a)"/>
+<path d="M751 200 V232" marker-end="url(#a)"/>
+<path d="M751 346 V378" marker-end="url(#a)"/>
+<path d="M876 291 H896 V318 H912" marker-end="url(#a)"/>
+<path d="M876 442 H896 V318"/>
+<path d="M1066 318 H1102" marker-end="url(#a)"/>
+<path d="M1206 378 V436" stroke-dasharray="7 5" marker-end="url(#a)"/>
+<path d="M1306 300 H1326 V198 H1342" marker-end="url(#a)"/>
+<path d="M1306 488 H1326 V198" stroke-dasharray="7 5"/>
+<path d="M1461 246 V296" marker-end="url(#a)"/>
+<path d="M1461 410 V456" stroke-dasharray="7 5" marker-end="url(#a)"/>
+<path d="M751 502 V616" stroke="#9AA8A0" stroke-dasharray="3 5"/>
+<path d="M1106 356 H1086 V616" stroke="#9AA8A0" stroke-dasharray="3 5"/>
+<path d="M1206 536 V616" stroke="#9AA8A0" stroke-dasharray="3 5"/>
+<path d="M1600 0"/>
+</g></svg>
+<div class="lab" style="left:286px;top:228px">declined</div>
+<div class="lab" style="left:496px;top:392px;left:424px">edits</div>
+<div class="lab" style="left:762px;top:352px">ties</div>
+</div></body></html>
